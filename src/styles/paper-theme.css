@@ -1,0 +1,921 @@
+/* ============================================================================
+ *  手账 / 纸张质感皮肤层 v3
+ *  严格照搬 Homulilly/hexo-theme-flatpaper 的原始实现手法，
+ *  仅把选择器映射到本博客（Mizuki 底座）实际存在的类名。
+ * ----------------------------------------------------------------------------
+ *  源码依据（均已拉取原文核对）：
+ *    _partials/var.styl                —— 设计 token
+ *    _partials/base.styl               —— 纸张底纹
+ *    _partials/_layout/header.styl     —— 纸带导航 + 虚线胶囊链接 + 虚线圆按钮
+ *    _partials/_layout/tape.styl       —— 纸胶带
+ *    _partials/_layout/shell.styl      —— 纸片壳层（::before 铺纸 + 撕纸边滤镜）
+ *    _partials/_components/profile.styl—— 资料卡左上角蓝胶带 + 虚线社交按钮
+ *    _partials/_components/buttons.styl—— 图标按钮 tape 风格（虚线 + 静置微倾斜）
+ *    _partials/_components/post-card.styl
+ *    _partials/_page/article.styl      —— 手绘下划线、荧光笔、波浪分隔线、引用块
+ *
+ *  本博客类名映射（实测）：
+ *    FlatPaper .site-header        →  #navbar 内层容器
+ *    FlatPaper .site-nav-link      →  #navbar-links-container .btn-plain
+ *    FlatPaper .icon-button        →  #navbar .btn-plain（无文字的那种）
+ *    FlatPaper .profile-card       →  #sidebar .card-base:first-of-type
+ *    FlatPaper .socials a          →  #sidebar .card-base:first-of-type a[href^="http"]
+ *    FlatPaper .post-card          →  .card-base（全站 125 处，统一纸片处理）
+ *    FlatPaper .article-content    →  .markdown-content
+ *    FlatPaper .side-card          →  #sidebar .card-base
+ *  开关：html.tape-disabled 关闭全部纸胶带
+ * ========================================================================= */
+
+/* ===========================================================================
+ *  0. 设计 token（照搬 FlatPaper var.styl，色相改绑本博客 --hue）
+ * ======================================================================== */
+:root {
+	/* ---- 基础令牌：逐字抄演示站 style.css 的 :root ---- */
+	--bg: #f7f3e9;
+	--paper: #fffdf6;
+	--ink: #2c3531;
+	--line: #ece3d0;
+	--dash: #ddd0b5;
+	/* 语义色（标签 chip / 提示块 / 图表用；与主题色 --color-accent* 是两套，别混） */
+	--yellow: #f0bd4d;
+	--yellow-rgb: 240, 189, 77;
+	--orange: #ec9b5b;
+	--blue: #6fa9d9;
+	--blue-rgb: 111, 169, 217;
+	--violet: #9c8feb;
+	--violet-rgb: 156, 143, 235;
+	--green: #6fa67c;
+	--green-rgb: 111, 166, 124;
+	--red: #d4716c;
+	--red-rgb: 212, 113, 108;
+	/* ---- 主题色 4 令牌：默认 green 档，逐字抄演示站 ---- */
+	--color-accent: #6fa67c;
+	--color-accent-strong: #4f8862;
+	--color-accent-soft: #d8e8d2;
+	--color-accent-muted: #8ab98d;
+	/* --hue 兜底：正常由 HeadTags 内联脚本按 data-accent 写入，
+	   这里给默认 green 档，避免没有内联脚本的页面 oklch(--hue) 失效 */
+	--hue: 140;
+	/* 纸张 */
+	--paper-line: rgba(89, 62, 30, 0.1);
+	--paper-dash: rgba(89, 62, 30, 0.24);
+	--paper-warm: #f8f2e2;
+	--paper-solid: #ffffff;
+	/* 墨 */
+	--ink-soft: #4a5751;
+	--muted: #8a8678;
+	--muted-rgb: 138, 134, 120;
+	/* 本博客强调色：全链路改指演示站 4 令牌，不再走 oklch(--hue) 近似 */
+	--fp-accent: var(--color-accent);
+	--fp-accent-strong: var(--color-accent-strong);
+	--fp-accent-soft: var(--color-accent-soft);
+	--fp-accent-muted: var(--color-accent-muted);
+	/* 纸胶带（照搬值） */
+	--tape-yellow: rgba(238, 201, 110, 0.72);
+	--tape-pink: rgba(232, 168, 158, 0.62);
+	--tape-green: rgba(143, 192, 152, 0.62);
+	--tape-blue: rgba(111, 169, 217, 0.58);
+	--tape-brown: rgba(202, 169, 134, 0.75);
+	--tape-stripes: repeating-linear-gradient(
+		45deg,
+		rgba(255, 255, 255, 0.25) 0 2px,
+		transparent 2px 7px
+	);
+	--nav-tape-stripes: repeating-linear-gradient(
+		45deg,
+		color-mix(in srgb, var(--primary) 25%, transparent) 0 2px,
+		transparent 2px 7px
+	);
+	/* 手绘圆角（照搬原值，注意是"细长弧+小圆角"的不规则形）
+	   ⚠️ 只许用在 ≤40px 的小元素上（图标按钮 / 胶带 / 标签）。
+	   浏览器对超椭圆有比例缩放规则：255px 落在 40px 方块上会被夹到边角，
+	   呈现手绘歪扭感；落在 600px 宽的整行卡片上则被撑到接近半宽，
+	   两端变成巨大圆头（2026-10-06 实测确认）。 */
+	--radius-handdrawn: 255px 15px 225px 15px / 15px 225px 15px 255px;
+	--radius-handdrawn-wide: 255px 18px 225px 18px / 18px 225px 18px 255px;
+	/* 卡片级统一圆角（2026-10-06）
+	   正则：凡「宽度 > 40px 的成块容器」一律用它，不再各自为政。
+	   版权卡 / 内嵌 wiki 卡 / 内嵌 GitHub 卡 / 文章外框 / 首页文章卡 /
+	   归档卡 / 时间线卡 全部收敛到这一个值，全站卡片弧度才一致。
+	   4px 是 .card-base::after 撕边纸层的既有值；10px 兼顾手账纸感
+	   与「弧度不要过大」的诉求。 */
+	--radius-card: 4px;
+	/* 纸张投影（照搬） */
+	--paper-shadow-rgb: 82, 64, 38;
+	--shadow: 0 18px 38px rgba(var(--paper-shadow-rgb), 0.13);
+	--small-shadow: 0 10px 22px rgba(var(--paper-shadow-rgb), 0.1);
+	--soft-shadow: 0 4px 14px rgba(var(--paper-shadow-rgb), 0.08);
+	--paper-shadow: 0 2px 6px rgba(var(--paper-shadow-rgb), 0.14);
+	/* 纸张底纹 */
+	--paper-grain-1: rgba(89, 62, 30, 0.034);
+	--paper-grain-2: rgba(89, 62, 30, 0.023);
+	--paper-grain-size: 34px;
+}
+
+:root.dark {
+	--paper-line: rgba(225, 230, 245, 0.12);
+	--paper-dash: rgba(225, 230, 245, 0.22);
+	--paper-warm: #272b34;
+	--paper-solid: #232732;
+	/* ---- 基础令牌暗色档：抄演示站 .dark-mode ---- */
+	--bg: #15171c;
+	--paper: #1d2027;
+	--ink: #e6e8ee;
+	--line: rgba(225, 230, 245, 0.12);
+	--dash: rgba(225, 230, 245, 0.22);
+	--yellow: #e8c065;
+	--yellow-rgb: 232, 192, 101;
+	--orange: #e09b66;
+	--blue: #7db4dd;
+	--blue-rgb: 125, 180, 221;
+	--violet: #a89bef;
+	--violet-rgb: 168, 155, 239;
+	--green: #82bf90;
+	--green-rgb: 130, 191, 144;
+	--red: #df8580;
+	--red-rgb: 223, 133, 128;
+	/* 主题色暗色档：默认 green 档（演示站放在 .dark-mode 内） */
+	--color-accent: #82bf90;
+	--color-accent-strong: #6ba87c;
+	--color-accent-soft: #354a3a;
+	--color-accent-muted: #94c89a;
+	--ink-soft: #aab0bd;
+	--muted: #797f8c;
+	--muted-rgb: 121, 127, 140;
+	--tape-yellow: rgba(214, 168, 80, 0.5);
+	--tape-pink: rgba(196, 130, 118, 0.45);
+	--tape-green: rgba(120, 168, 130, 0.5);
+	--tape-blue: rgba(111, 169, 217, 0.42);
+	--tape-brown: rgba(182, 149, 114, 0.6);
+	--tape-stripes: repeating-linear-gradient(
+		45deg,
+		rgba(0, 0, 0, 0.15) 0 2px,
+		transparent 2px 7px
+	);
+	--nav-tape-stripes: repeating-linear-gradient(
+		45deg,
+		rgba(0, 0, 0, 0.15) 0 2px,
+		transparent 2px 7px
+	);
+	--paper-shadow-rgb: 0, 0, 0;
+	--shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+	--small-shadow: 0 10px 22px rgba(0, 0, 0, 0.26);
+	--soft-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+	--paper-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+	--paper-grain-1: rgba(255, 255, 255, 0.025);
+	--paper-grain-2: rgba(255, 255, 255, 0.017);
+}
+
+/* ===========================================================================
+ *  0.1 主题色映射
+ *  基准改为主题演示站：逐字照抄 style.css 的 :root / .dark-mode 基础档与
+ *  html[data-accent] / .dark-mode[data-accent] 的 4 令牌 × 7 色 × 2 明暗。
+ *  本站此前把这一层压成「--hue + oklch() 近似」，色相还是手挑的，
+ *  strong / soft / muted 的明度彩度关系与演示站对不上；现全部改为真值。
+ *  --hue 仍由 HeadTags 内联脚本写入（Mizuki 底座残留的 oklch(--hue) 还要用），
+ *  本段不再覆写 --hue，因此也不再需要 !important。
+ * ======================================================================== */
+/* ---- 亮色 7 套（抄演示站 html[data-accent] 段） ---- */
+html[data-accent="orange"] {
+	--color-accent: #ec9b5b;
+	--color-accent-strong: #c9773d;
+	--color-accent-soft: #f7dfc8;
+	--color-accent-muted: #f0ad76;
+}
+
+html[data-accent="purple"] {
+	--color-accent: #7b5fb4;
+	--color-accent-strong: #5b438f;
+	--color-accent-soft: #e5dcf5;
+	--color-accent-muted: #a58bd3;
+}
+
+html[data-accent="sakura"] {
+	--color-accent: #ffc0cb;
+	--color-accent-strong: #d8748c;
+	--color-accent-soft: #ffe4e9;
+	--color-accent-muted: #ffccd5;
+}
+
+html[data-accent="blue"] {
+	--color-accent: #6fa9d9;
+	--color-accent-strong: #4f84bd;
+	--color-accent-soft: #d6e9f7;
+	--color-accent-muted: #88bde4;
+}
+
+html[data-accent="pink"] {
+	--color-accent: #df7f9b;
+	--color-accent-strong: #bf5f7d;
+	--color-accent-soft: #f5d6e0;
+	--color-accent-muted: #e994ac;
+}
+
+html[data-accent="green"] {
+	--color-accent: #6fa67c;
+	--color-accent-strong: #4f8862;
+	--color-accent-soft: #d8e8d2;
+	--color-accent-muted: #8ab98d;
+}
+
+html[data-accent="black"] {
+	--color-accent: #111111;
+	--color-accent-strong: #111111;
+	--color-accent-soft: #e4e4e4;
+	--color-accent-muted: #111111;
+}
+
+/* ---- 暗色 7 套（抄演示站 .dark-mode[data-accent] 段） ---- */
+:root.dark[data-accent="orange"] {
+	--color-accent: #eda264;
+	--color-accent-strong: #d8874d;
+	--color-accent-soft: #503d2d;
+	--color-accent-muted: #f2b47e;
+}
+
+:root.dark[data-accent="purple"] {
+	--color-accent: #9d82d7;
+	--color-accent-strong: #c0a9f0;
+	--color-accent-soft: #3c3150;
+	--color-accent-muted: #b397e4;
+}
+
+:root.dark[data-accent="sakura"] {
+	--color-accent: #e8a5b6;
+	--color-accent-strong: #d6899d;
+	--color-accent-soft: #4a2c35;
+	--color-accent-muted: #f4bacb;
+}
+
+:root.dark[data-accent="blue"] {
+	--color-accent: #79b2e0;
+	--color-accent-strong: #5c9bcc;
+	--color-accent-soft: #314557;
+	--color-accent-muted: #91c3ea;
+}
+
+:root.dark[data-accent="pink"] {
+	--color-accent: #e38aa5;
+	--color-accent-strong: #cf7290;
+	--color-accent-soft: #4d333d;
+	--color-accent-muted: #ee9fb5;
+}
+
+:root.dark[data-accent="green"] {
+	--color-accent: #82bf90;
+	--color-accent-strong: #6ba87c;
+	--color-accent-soft: #354a3a;
+	--color-accent-muted: #94c89a;
+}
+
+:root.dark[data-accent="black"] {
+	--color-accent: #f5f5f5;
+	--color-accent-strong: #e0e0e0;
+	--color-accent-soft: #333333;
+	--color-accent-muted: #f5f5f5;
+	--label-text: #161616;
+}
+
+/* ===========================================================================
+ *  1. 纸张底纹 —— 照搬 base.styl
+ * ======================================================================== */
+body::before {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background-image:
+		linear-gradient(var(--paper-grain-1) 1px, transparent 1px),
+		linear-gradient(90deg, var(--paper-grain-2) 1px, transparent 1px);
+	background-size: var(--paper-grain-size) var(--paper-grain-size);
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent,
+		#000 7%,
+		#000 92%,
+		transparent
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent,
+		#000 7%,
+		#000 92%,
+		transparent
+	);
+}
+
+html.paper-style-line body::before {
+	background-image: linear-gradient(var(--paper-grain-1) 1px, transparent 1px);
+	background-size: 100% var(--paper-grain-size);
+}
+
+html.paper-style-dotted body::before {
+	background-image: radial-gradient(
+		rgba(70, 50, 30, 0.2) 1px,
+		transparent 1px
+	);
+	background-size: 16px 16px;
+}
+
+html.paper-style-cross body::before {
+	background-image: url("data:image/svg+xml,%3Csvg width='34' height='34' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0H4V1H1V4H0Z' fill='rgba(89,62,30,0.05)'/%3E%3Crect x='30' y='0' width='4' height='1' fill='rgba(89,62,30,0.05)'/%3E%3Crect x='0' y='30' width='1' height='4' fill='rgba(89,62,30,0.05)'/%3E%3C/svg%3E");
+	background-size: 34px 34px;
+}
+
+:root.dark body.paper-style-dotted::before,
+:root.dark html.paper-style-dotted body::before {
+	background-image: radial-gradient(
+		rgba(255, 255, 255, 0.15) 1px,
+		transparent 1px
+	);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	body::before {
+		background-attachment: fixed;
+	}
+}
+
+/* ===========================================================================
+ *  2. 纸片壳层 —— 照搬 shell.styl
+ *     核心手法：元素本身透明，用 ::before 铺纸 + filter:url(#paper-edge) 撕边
+ *     圆角保持小（4px），手绘感来自撕纸边而不是大圆角。
+ * ======================================================================== */
+.card-base {
+	position: relative;
+	z-index: 1;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+	/* 照搬参考站 .post-card/.side-card 的 0.22s ease；另外补 translate ——
+	   入场动画 fade-in-up 只动 transform，悬停位移改走 translate 就绝对不会被
+	   动画「吃掉」，也不会被动画压掉 transition（详见下方悬停段注释）。 */
+	transition:
+		transform 0.22s ease,
+		translate 0.22s ease,
+		box-shadow 0.22s ease;
+}
+
+/* 铺纸层：置于内容之下
+   2026-10-01 修正：纸层必须「常驻」。之前为了做阴影淡入把它设成 opacity:0、
+   hover 才淡入 —— 结果静止态露出的是宿主自身的背景（Mizuki widget-layout 是
+   16px 大圆角），悬停才被这张 4px 撕边纸盖住，看起来就是「静止弧角不对、
+   悬停才恢复」（参考站 .side-card 本体就是 4px 圆角）。
+   现在纸层常驻保证四角始终是撕边小圆角；「纸影渐显」改由 box-shadow 过渡承担
+   （静止 none，hover 渐到 var(--shadow)，同样 0.22s ease 丝滑）。 */
+.card-base::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: var(--card-bg);
+	z-index: -1;
+	border-radius: 4px;
+	filter: url(#paper-edge);
+	box-shadow: none;
+	transition: box-shadow 0.22s ease;
+	pointer-events: none;
+}
+
+/* 悬停：轻微上浮 + 纸影（照搬 post-card.styl 的 -3px）
+   ⚠️ 为什么位移用 translate 而不是 transform（2026-10-01 实测根因）：
+   侧栏 widget 由 SidebarColumn 注入 .onload-animation，其 animation
+   （fade-in-up，fill-mode: forwards）只动 transform/opacity。按 CSS 层叠，
+   「CSS 动画」优先级高于普通声明，也高于 transition 输出 —— 若悬停用
+   transform: translateY(-3px)，会被动画末帧 to{transform:translateY(0)} 压掉；
+   即便加 !important 绕过动画，也是「瞬间跳位」而非过渡（动画会压制 transition
+   的 transform 输出），上浮就没有丝滑感。
+   translate 是独立的变换属性（动画完全不碰它），因此 :hover 一改就能正常走
+   0.22s ease 过渡，视觉与参考站的 translateY(-3px) 完全一致。 */
+@media (hover: hover) and (pointer: fine) {
+	.card-base:hover,
+	.card-base.onload-animation:hover,
+	.side-card:hover,
+	.side-card.onload-animation:hover {
+		translate: 0 -3px;
+	}
+
+	.card-base:hover::after,
+	.side-card:hover::after,
+	.welcome-card:hover::after {
+		box-shadow: var(--shadow);
+	}
+}
+
+/* 嵌套纸片 */
+.card-base .card-base::after {
+	border-radius: 3px;
+}
+
+/* ===========================================================================
+ *  2.1 全站卡片圆角统一（2026-10-06）
+ *
+ *  背景：此前卡片圆角有 4 套并存 —— 16px（--radius-large，12 处成块容器）、
+ *        4px（card-base 撕边纸层）、255px 超椭圆（手绘值，误用在宽卡上）、
+ *        以及各组件零散的 rounded-xl / rounded-2xl。同一屏内弧度不一，
+ *        且 255px 用在 600px 宽卡上会被浏览器按比例撑到接近半宽，两端
+ *        渲染成巨大圆头（实测截图确认）。
+ *
+ *  做法：新增 --radius-card（10px），把「成块卡片」这一类全部收敛过去。
+ *        不改 --radius-large 本身 —— 它同时服务下拉菜单、浮层面板等
+ *        非卡片组件（见 main.css / DropdownMenu），动它会牵连一片。
+ *        也不写 `.card-base { border-radius }` 这类全局强制 —— 侧栏
+ *        widget 里不少小卡片有各自的圆角诉求，统一强推会误伤。
+ *        改为显式列出「成块卡片」选择器，每条都可追溯、可单独回退。
+ *
+ *  范围：只收「卡片」不动「小元素」。≤40px 的图标按钮 / 胶带 / 标签
+ *        继续用 --radius-handdrawn 手绘歪扭框，那是手账风的核心语言，
+ *        40px 方块上 255px 会被夹到边角、呈现正确的手绘感。
+ * ======================================================================== */
+
+/* ---- 2.1.1 主内容区外框（文章页 / 列表页 / 归档 / 时间线等）----
+   这批容器在 .astro 里字面写了 Tailwind 任意值类 rounded-(--radius-large)，
+   编译后落在 DOM 的 class 属性里。
+   用属性选择器而非类选择器，是为了精确区分「源码里写了这个类名的卡片」
+   和「CSS 里 @apply 了这个令牌的面板」——
+   main.css 的 .float-panel / 下拉菜单也是 rounded-(--radius-large)，
+   且 main.css:504/508 还配了 calc(var(--radius-large) - 0.5rem) 的
+   圆角减法，改令牌会让它们的圆角错位。那些是浮层，不属于卡片，不动。 */
+[class*="rounded-(--radius-large)"] {
+	border-radius: var(--radius-card) !important;
+}
+
+/* ---- 2.1.2 成块内容卡（非 .card-base，自带 rounded-xl/2xl 的那批）----
+   项目卡 / 技能卡 / 朋友卡 / 时间线卡 / 统计卡 / 动态卡等。
+   原来是 rounded-xl(12px) / rounded-2xl(16px)，一并收到 --radius-card。 */
+.project-card,
+.skill-card,
+.friend-card,
+.timeline-card,
+.stat-card,
+.moment-card {
+	border-radius: var(--radius-card);
+}
+
+/* ===========================================================================
+ *  3. 纸胶带 —— 照搬 tape.styl + profile.styl
+ * ======================================================================== */
+.tape {
+	position: absolute;
+	z-index: 4;
+	width: 86px;
+	height: 22px;
+	background-color: var(--tape-yellow);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.88);
+	pointer-events: none;
+}
+
+/* 胶带三个位置变体（照搬 tape.styl 第 12-33 行，v3 重写时遗漏，现补回） */
+.tape--top-left {
+	top: -10px;
+	left: 24px;
+	background-color: var(--tape-pink);
+	transform: rotate(-6deg);
+}
+
+.tape--top-center {
+	top: -10px;
+	left: 50%;
+	background-color: var(--tape-pink);
+	transform: translateX(-50%) rotate(-2deg);
+}
+
+.tape--top-right {
+	top: -10px;
+	right: 32px;
+	width: 70px;
+	background-color: var(--tape-pink);
+	background-image: var(--tape-stripes);
+	transform: rotate(7deg);
+}
+
+/* --- 侧边栏卡片：右上角黄胶带（照搬 .side-card::before） --- */
+#sidebar .card-base::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	right: 18px;
+	z-index: 4;
+	width: 70px;
+	height: 20px;
+	background-color: var(--tape-yellow);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.9);
+	transform: rotate(6deg);
+	pointer-events: none;
+}
+
+/* --- 资料卡（侧栏第一张）：左上角蓝胶带 45°（照搬 .profile-card::before） --- */
+#sidebar .card-base:first-of-type::before {
+	top: 6px;
+	left: -14px;
+	right: auto;
+	width: 56px;
+	height: 18px;
+	background-color: var(--tape-blue);
+	transform: rotate(-45deg);
+}
+
+/* --- 首页文章卡片：顶部居中绿胶带 --- */
+#post-list-container .card-base::before,
+.post-card-item .card-base::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	left: 50%;
+	z-index: 4;
+	width: 70px;
+	height: 20px;
+	background-color: var(--tape-green);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.9);
+	transform: translateX(-50%) rotate(-2deg);
+	pointer-events: none;
+}
+
+/* 一键关闭 */
+html.tape-disabled #sidebar .card-base::before,
+html.tape-disabled #post-list-container .card-base::before,
+html.tape-disabled .post-card-item .card-base::before,
+html.tape-disabled .tape {
+	display: none !important;
+}
+
+/* ===========================================================================
+ *  4. 导航栏 —— 照搬 header.styl
+ * ======================================================================== */
+
+/* 4.1 纸带：::before 铺纸 + 撕纸边 + 纸影
+   ⚠️ 元素本体背景必须透明、圆角改 4px：原站 #navbar>div 自带
+   border-radius:var(--radius-large)(12px) + 背景色，大弧在吸顶时
+   会露出一条"弧度很大的白条"（实测截图）。照搬 .site-header::before：
+   radius 4px + 撕纸边滤镜。 */
+#navbar > div:nth-child(2) {
+	position: relative;
+	background: transparent !important;
+	border-radius: 4px !important;
+}
+
+#navbar > div:nth-child(2)::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: var(--card-bg);
+	z-index: -1;
+	border-radius: 4px;
+	filter: url(#paper-edge) drop-shadow(
+		0 10px 22px rgba(var(--paper-shadow-rgb), 0.1)
+	);
+	pointer-events: none;
+}
+
+/* 4.2 导航链接（照搬 .site-nav-link：透明胶囊，hover 显画痕）
+   原版 hover 无边框 —— 虚线胶囊不显形，只有画痕 + 文字变色。 */
+#navbar-links-container .btn-plain {
+	position: relative;
+	color: var(--muted);
+	background: transparent;
+	transition:
+		color 0.2s ease,
+		transform 0.2s ease;
+}
+
+/* hover：荧光笔画痕（照搬 .site-nav-link::before 的 scaleX 手法）
+   定位（对照 homulilly.com 实机）：画痕撑满按钮内衬（left/right 8px），
+   压在文字下半行。本站按钮 h-11(44px)、文字行 24px 居中
+   （文字区 10px~34px），画痕高 14px → bottom:10px 占 20px~34px。 */
+#navbar-links-container .btn-plain::before {
+	content: "";
+	position: absolute;
+	left: 8px;
+	right: 8px;
+	bottom: 10px;
+	height: 14px;
+	border-radius: var(--radius-handdrawn);
+	background-color: var(--fp-accent-soft);
+	background-image: var(--nav-tape-stripes);
+	opacity: 0;
+	z-index: -1;
+	transform: scaleX(0.36) rotate(-2deg);
+	transform-origin: center;
+	transition:
+		opacity 0.2s ease,
+		transform 0.2s ease;
+	pointer-events: none;
+}
+
+#navbar-links-container .btn-plain:hover {
+	color: var(--fp-accent-muted);
+	transform: translateY(-1px);
+}
+
+#navbar-links-container .btn-plain:hover::before {
+	opacity: 0.85;
+	transform: scaleX(1) rotate(-2deg);
+}
+
+/* 4.3 图标按钮（logo / 调色板 / 菜单）：虚线边框（照搬 buttons.styl 的 tape 风格）
+   ⚠️ 不加静置倾斜：FlatPaper 的 rotate(-3deg) 等只作用于 40px 的圆形小图标按钮
+   （.brand-mark / .icon-button），本站导航的 logo 是含文字的大按钮、调色板/
+   菜单是整条导航的一部分，倾斜会扭歪整条导航。这里只保留虚线 + hover 效果。 */
+#site-logo,
+#display-settings-switch,
+#nav-menu-switch {
+	border: 1px dashed var(--paper-line) !important;
+	border-radius: var(--radius-handdrawn) !important;
+	background: transparent;
+	transition:
+		color 0.2s ease,
+		background-color 0.2s ease,
+		border-color 0.2s ease,
+		transform 0.22s ease,
+		box-shadow 0.2s ease;
+}
+
+#site-logo:hover,
+#display-settings-switch:hover,
+#nav-menu-switch:hover {
+	color: var(--fp-accent-muted) !important;
+	border-color: var(--fp-accent) !important;
+	background-color: var(--fp-accent-soft) !important;
+	background-image: var(--nav-tape-stripes);
+	/* hover 上浮（照搬 buttons.styl，无倾斜） */
+	transform: translateY(-2px) scale(1.04);
+	box-shadow: var(--soft-shadow);
+}
+
+/* ===========================================================================
+ *  5. 正文 —— 照搬 article.styl（手绘下划线 / 荧光笔 / 波浪线 / 引用块）
+ * ======================================================================== */
+
+/* 5.1 手绘下划线：SVG mask 罩住强调色填充（照搬 h2::after） */
+.markdown-content h2::after,
+.markdown-content h3::after {
+	content: "";
+	display: block;
+	margin-top: 6px;
+	width: 2.2em;
+	max-width: 56%;
+	height: 7px;
+	background-color: var(--fp-accent);
+	opacity: 0.8;
+	-webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M1 4.5 C 10 2.5 16 5 24 3.6 C 32 2.2 40 5.2 47 3.4'/></svg>");
+	mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M1 4.5 C 10 2.5 16 5 24 3.6 C 32 2.2 40 5.2 47 3.4'/></svg>");
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: contain;
+	mask-size: contain;
+}
+
+:root.dark .markdown-content h2::after,
+:root.dark .markdown-content h3::after {
+	background-color: var(--fp-accent-muted);
+}
+
+/* 5.2 荧光笔：mark 标签（照搬） */
+.markdown-content mark {
+	background: color-mix(in srgb, var(--fp-accent-soft) 82%, var(--fp-accent) 18%);
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	padding: 0.06em 0.22em;
+	border-radius: 0.7em 0.35em 0.6em 0.3em / 0.35em 0.7em 0.3em 0.6em;
+	color: var(--deep-text);
+	text-decoration: none;
+}
+
+:root.dark .markdown-content mark {
+	background: color-mix(in srgb, var(--fp-accent-soft) 70%, var(--fp-accent) 30%);
+}
+
+/* 5.3 手绘波浪分隔线：SVG squiggle mask（照搬 hr） */
+.markdown-content hr {
+	height: 10px;
+	margin: 30px auto;
+	border: 0;
+	background-color: var(--line-color);
+	-webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'><path d='M0 5 C 5 0 7 0 10 5 C 13 10 17 10 20 5 C 23 0 27 0 30 5 C 33 10 37 10 40 5'/></svg>");
+	mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'><path d='M0 5 C 5 0 7 0 10 5 C 13 10 17 10 20 5 C 23 0 27 0 30 5 C 33 10 37 10 40 5'/></svg>");
+	-webkit-mask-repeat: repeat-x;
+	mask-repeat: repeat-x;
+	-webkit-mask-size: 40px 10px;
+	mask-size: 40px 10px;
+	-webkit-mask-position: center;
+	mask-position: center;
+}
+
+/* 5.4 引用块：手账便签（照搬） */
+.markdown-content blockquote {
+	position: relative;
+	margin: 32px 0 26px;
+	padding: 18px 18px 16px;
+	border: 1px solid
+		color-mix(in srgb, var(--fp-accent) 22%, var(--card-bg) 78%);
+	border-radius: 0;
+	background: color-mix(in srgb, var(--fp-accent-soft) 50%, var(--card-bg) 50%);
+	color: var(--ink-soft);
+	font-style: normal;
+}
+
+/* 5.5 图片：贴照片留白边 */
+.markdown-content img:not(.no-paper-frame):not(.anchor-icon):not(.emoji) {
+	border: 5px solid var(--card-bg);
+	border-radius: 3px;
+	box-shadow: var(--paper-shadow);
+}
+
+/* ===========================================================================
+ *  6. 虚线分隔线 / 页脚 —— 照搬 footer.styl 与各组件
+ * ======================================================================== */
+footer,
+.site-footer {
+	border-top: 1px dashed var(--paper-dash);
+}
+
+/* 表格：纸条感 */
+.markdown-content table {
+	border-radius: 3px;
+	overflow: hidden;
+	box-shadow: var(--paper-shadow);
+}
+
+/* ===========================================================================
+ *  7. 顶部高光改暖纸色
+ * ======================================================================== */
+.top-gradient-highlight {
+	background: linear-gradient(
+		to bottom,
+		rgba(255, 252, 242, 0.42) 0%,
+		rgba(255, 252, 242, 0.24) 30%,
+		rgba(255, 252, 242, 0.12) 60%,
+		rgba(255, 252, 242, 0.04) 80%,
+		transparent 100%
+	);
+}
+
+:root.dark .top-gradient-highlight {
+	background: linear-gradient(
+		to bottom,
+		rgba(0, 0, 0, 0.5) 0%,
+		rgba(0, 0, 0, 0.3) 30%,
+		rgba(0, 0, 0, 0.15) 60%,
+		rgba(0, 0, 0, 0.05) 80%,
+		transparent 100%
+	);
+}
+
+/* ===========================================================================
+ *  8. 首屏纸色变量
+ *     注意：首屏本体由独立的 PaperHero 组件 + paper-hero.css 负责
+ *     （1:1 移植 flatpaper home-hero）。
+ *     这里只保留变量，供 PaperHero 与其它组件共用。
+ *     早期版本曾在此处覆盖 #banner-wrapper 来"伪纸张化"原有 Banner —— 那套
+ *     规则依赖轮播模式的选择器，单图模式下失效会把首屏弄乱，已移除。
+ * ======================================================================== */
+:root {
+	/* FlatPaper 的首屏纸色（比页面底色更暖黄） */
+	--hero-paper: #fbf4df;
+}
+
+:root.dark {
+	--hero-paper: #22262b;
+}
+
+/* 波浪层在手账首屏上不合适（PaperHero 自带独立视觉），
+   仅在启用手账首屏时隐藏；banner 模式不受影响。 */
+body.is-hero-active #header-waves,
+body.is-hero-active .waves {
+	display: none !important;
+}
+
+/* ===========================================================================
+ *  9. 移动端 —— 照搬 responsive.styl 的纸张化处理
+ * ======================================================================== */
+
+/* 9.1 移动端底部导航：纸张 + 虚线 */
+.mobile-dock__bar {
+	background: var(--card-bg);
+	border: 1px dashed var(--paper-dash);
+	border-radius: 14px;
+	box-shadow: var(--shadow);
+}
+
+/* 9.2 抽屉遮罩保持，卡片改纸片 */
+.mobile-dock__card,
+.mobile-dock__card-inner {
+	background: var(--card-bg);
+	border: 1px dashed var(--paper-line);
+	border-radius: 12px 5px 14px 6px;
+}
+
+/* 9.3 移动端底栏图标按钮：虚线圆（照搬 buttons.styl 的 tape 风格） */
+.mobile-dock__context-action,
+.mobile-dock__menu-toggle {
+	border: 1px dashed var(--paper-line) !important;
+	border-radius: var(--radius-handdrawn) !important;
+	background: transparent;
+}
+
+.mobile-dock__context-action:hover,
+.mobile-dock__context-action:focus-visible,
+.mobile-dock__menu-toggle:hover,
+.mobile-dock__menu-toggle:focus-visible {
+	color: var(--fp-accent-muted) !important;
+	border-color: var(--fp-accent) !important;
+	background-color: var(--fp-accent-soft) !important;
+	background-image: var(--nav-tape-stripes);
+}
+
+/* 9.4 窄屏页面宽度（照搬 responsive.styl 的 min(94vw, 760px) 收窄思路） */
+@media (max-width: 960px) {
+	.mobile-dock__bar {
+		width: min(94vw, 760px);
+		margin-inline: auto;
+	}
+}
+
+/* ===========================================================================
+ *  8. 手账首屏（PaperHero）接线样式
+ *     首屏是 100vh 的独立区块，内容区改为正常文档流接在它后面，
+ *     而不是像徽章模式那样用 absolute 叠在 banner 上。
+ * ======================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 8.0 【关键修复】解除原 banner 体系对导航容器的高度约束
+ *
+ *   原站 banner 模式为了让导航悬浮在横幅之上，给 #top-row 强加了
+ *     #top-row { height: calc(var(--banner-height-home) - 4.5rem); }
+ *   即「横幅高度 - 导航高度」。手账首页里 hero 已是正常文档流，
+ *   这个占位高度就变成 hero 上方的一条纯空白带（实测约 155px）。
+ *
+ *   FlatPaper 的 header 是 position:sticky; top:16px; min-height:72px，
+ *   本身不占额外高度。所以这里把手账首页的 #top-row 高度约束归零，
+ *   并让它正常参与文档流。
+ * ------------------------------------------------------------------------ */
+body.is-hero-active #top-row,
+#paper-home-content ~ #top-row,
+.paper-home #top-row {
+	height: auto !important;
+	min-height: 0 !important;
+	position: relative !important;
+	top: auto !important;
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+/* 导航本体：照搬 FlatPaper .site-header（sticky + top:16px + min-height:72px） */
+body.is-hero-active #navbar-wrapper {
+	position: sticky;
+	top: 16px;
+	z-index: 20;
+	margin-top: 0;
+}
+
+/* 内容区在首屏之后自然流动 */
+.paper-home-flow {
+	position: relative !important;
+	top: 0 !important;
+	margin-top: 0;
+}
+
+/* 首屏之后的第一个纸片留出呼吸距离（照搬 FlatPaper .paper-shell margin-top: 28px） */
+.paper-home-flow #main-grid {
+	margin-top: 28px;
+}
+
+/* 首屏贴纸在窄屏会被内容挤压，给首屏自身留出可滚动高度 */
+@media (max-width: 760px) {
+	.paper-home-flow #main-grid {
+		margin-top: 18px;
+	}
+}
+
+/* 首屏激活时隐藏全局纸张底纹，避免与首屏自带纹理叠加发脏
+   （body::before 在 paper-theme.css 第 1 节定义） */
+body.is-hero-active::before {
+	opacity: 0;
+}
+
+/* 首屏激活时隐藏顶部高光层（原 banner 模式的 180px 渐变，手账下不需要） */
+body.is-hero-active .top-gradient-highlight {
+	display: none;
+}
+
+/* ===========================================================================
+ *  9. 无障碍
+ * ======================================================================== */
+@media (prefers-reduced-motion: reduce) {
+	.card-base,
+	.card-base:hover,
+	#site-logo,
+	#display-settings-switch,
+	#nav-menu-switch {
+		transition: none;
+		transform: none;
+		translate: none;
+	}
+}

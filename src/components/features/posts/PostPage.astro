@@ -1,0 +1,248 @@
+---
+import { siteConfig } from "../../../config";
+import { widgetManager } from "../../../utils/widget-manager";
+import PostCard from "./PostCard.astro";
+import type { PostPageProps } from "./types";
+
+const { page }: PostPageProps = Astro.props as PostPageProps;
+
+const hasRightSidebars =
+	widgetManager.getComponentsByPosition("top", "right", "desktop").length > 0 ||
+	widgetManager.getComponentsByPosition("sticky", "right", "desktop").length >
+		0;
+
+const defaultLayout = siteConfig.postListLayout.defaultMode || "list";
+const initialLayoutClass = defaultLayout === "grid" ? "grid-mode" : "list-mode";
+---
+
+<div
+	id="post-list-container"
+	class={`transition-all duration-500 ease-in-out rounded-(--radius-large) bg-(--card-bg) md:bg-transparent mb-4 ${initialLayoutClass}`}
+	data-default-layout={defaultLayout}
+	data-both-sidebars={hasRightSidebars}
+>
+		{
+		page.data.map((entry, index) => (
+			<PostCard
+				entry={entry}
+				index={index}
+				class:list="onload-animation"
+				style={`--i: ${index}; --interval: 50ms;`}
+			/>
+		))
+	}
+</div>
+
+<script>
+	// 优化点：提取"读取当前布局状态"为纯函数，消除 initLayout 与
+	// resize 回调中重复的 localStorage / getAttribute 读取（每次都触发
+	// 一次强制同步布局）。读取结果在单次事件内只算一次。
+	function resolveLayout() {
+		const postListContainer = document.getElementById("post-list-container");
+		if (!postListContainer) return null;
+
+		const layoutEnabled =
+			document.documentElement.getAttribute("data-post-list-layout-enabled") !==
+			"false";
+		const savedLayout = layoutEnabled ? localStorage.getItem("postListLayout") : null;
+		const defaultLayout =
+			postListContainer.getAttribute("data-default-layout") || "list";
+		const targetLayout = savedLayout || defaultLayout;
+
+		const hasGridClass = postListContainer.classList.contains("grid-mode");
+		const isClassCorrect =
+			(targetLayout === "grid" && hasGridClass) ||
+			(targetLayout === "list" && !hasGridClass);
+
+		return { postListContainer, targetLayout, isClassCorrect };
+	}
+
+	function initLayout() {
+		requestAnimationFrame(() => {
+			const state = resolveLayout();
+			if (!state) return;
+			const { postListContainer, targetLayout, isClassCorrect } = state;
+
+			if (isClassCorrect) {
+				postListContainer.classList.add("js-initialized");
+				publishLayoutInit();
+				return;
+			}
+
+			if (window.innerWidth >= 769) {
+				updatePostListLayout(targetLayout);
+			} else {
+				postListContainer.classList.add("js-initialized");
+			}
+
+			publishLayoutInit();
+		});
+	}
+
+	function updatePostListLayout(layout: string) {
+		const container = document.getElementById("post-list-container");
+		if (!container) {
+			return;
+		}
+
+		const isGrid = layout === "grid";
+		// 优化点：合并 grid/list 两个分支中重复的 DOM 查询，每个元素只查一次，
+		// 避免在读 class 与写 class 之间反复触发强制重排。
+		const rightSidebar = document.querySelector(".right-sidebar-container");
+		const mainGrid = document.getElementById("main-grid");
+
+		container.classList.add("layout-switching");
+		container.classList.toggle("grid-mode", isGrid);
+		container.classList.toggle("list-mode", !isGrid);
+
+		if (rightSidebar) {
+			rightSidebar.classList.toggle("hidden-in-grid-mode", isGrid);
+		}
+		if (mainGrid) {
+			mainGrid.setAttribute("data-layout-mode", layout);
+		}
+
+		container.classList.add("js-initialized");
+
+		setTimeout(() => {
+			container.classList.remove("layout-switching");
+		}, 500);
+	}
+
+	window.addEventListener("layoutChange", (event: any) => {
+		if (event.detail?.layout) {
+			updatePostListLayout(event.detail.layout);
+		}
+	});
+
+	let resizeTimeout: number | undefined;
+	window.addEventListener("resize", () => {
+		clearTimeout(resizeTimeout);
+		resizeTimeout = window.setTimeout(() => {
+			if (window.innerWidth >= 769) {
+				const state = resolveLayout();
+				if (state) updatePostListLayout(state.targetLayout);
+			}
+		}, 100);
+	});
+
+	document.addEventListener("DOMContentLoaded", initLayout);
+	if (document.readyState !== "loading") {
+		initLayout();
+	}
+
+	function setupSwupListeners() {
+		if ((window as any)._postListSwupListenerAttached) {
+			return;
+		}
+
+		function trySetupSwup() {
+			if (typeof window !== "undefined" && (window as any).swup) {
+				(window as any).swup.hooks.on("content:replace", initLayout);
+				(window as any)._postListSwupListenerAttached = true;
+				return true;
+			}
+			return false;
+		}
+
+		if (!trySetupSwup()) {
+			let retryCount = 0;
+			const retryInterval = setInterval(() => {
+				if (trySetupSwup() || ++retryCount >= 10) {
+					clearInterval(retryInterval);
+					if (retryCount >= 10) {
+						window.addEventListener("popstate", () =>
+							requestAnimationFrame(initLayout),
+						);
+					}
+				}
+			}, 100);
+		}
+	}
+	setTimeout(setupSwupListeners, 200);
+
+	function publishLayoutInit() {
+		const container = document.getElementById("post-list-container");
+		if (container) {
+			const layout = container.classList.contains("grid-mode")
+				? "grid"
+				: "list";
+			window.dispatchEvent(
+				new CustomEvent("layoutInit", { detail: { layout } }),
+			);
+		}
+	}
+	setTimeout(publishLayoutInit, 150);
+</script>
+
+<style>
+	@reference "tailwindcss";
+
+	#post-list-container {
+		min-height: 200px;
+		transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+	}
+
+	#post-list-container.list-mode {
+		@apply flex flex-col gap-4;
+	}
+
+	#post-list-container.grid-mode {
+		@apply grid grid-cols-1 md:grid-cols-2 gap-6;
+	}
+
+	#post-list-container > :global(*) {
+		content-visibility: auto;
+		contain-intrinsic-size: 200px;
+		transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+		opacity: 0;
+		animation: fadeInSlide 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+		animation-delay: calc(
+			var(--content-delay) + var(--i) * var(--interval)
+		);
+	}
+
+	/* LCP 优化：首页第一张卡片始终可见，不被 content-visibility: auto 延迟 */
+	#post-list-container > :global(:first-child),
+	.lcp-candidate {
+		content-visibility: visible !important;
+	}
+
+	#post-list-container.grid-mode > :global(*) {
+		animation-name: fadeInScale;
+	}
+
+	#post-list-container.layout-switching {
+		opacity: 0.95;
+	}
+
+	#post-list-container.layout-switching > :global(*) {
+		animation-delay: calc(var(--i) * 50ms);
+	}
+
+	#post-list-container.layout-switching > :global(*) {
+		transform: scale(0.98);
+	}
+
+	@keyframes fadeInScale {
+		from {
+			opacity: 0;
+			transform: scale(0.95);
+		}
+		to {
+			opacity: 1;
+			transform: scale(1);
+		}
+	}
+
+	@keyframes fadeInSlide {
+		from {
+			opacity: 0;
+			transform: translateX(-10px);
+		}
+		to {
+			opacity: 1;
+			transform: translateX(0);
+		}
+	}
+</style>

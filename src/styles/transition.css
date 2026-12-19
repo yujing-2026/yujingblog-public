@@ -1,0 +1,256 @@
+@import "./_transition-vars.css";
+
+/* 主要内容区域的过渡动画 - 纯垂直效果 */
+.transition-main {
+  transition:
+    opacity var(--transition-duration) var(--transition-easing),
+    transform var(--transition-duration) var(--transition-easing);
+}
+
+/* 离开动画 */
+.transition-leaving {
+  transition:
+    transform var(--transition-duration) var(--transition-easing-out),
+    opacity var(--transition-duration) var(--transition-easing-out);
+}
+
+html.is-changing .transition-main {
+  transition:
+    opacity var(--transition-duration) var(--transition-easing),
+    transform var(--transition-duration) var(--transition-easing);
+}
+
+html.is-leaving .transition-main {
+  transition:
+    opacity var(--transition-duration) var(--transition-easing-out),
+    transform var(--transition-duration) var(--transition-easing-out);
+}
+
+/* 进入动画
+   2026-10-06：去掉 translateY 位移（原来正文区会整体上浮 1.5rem）。
+   只保留极短的 opacity 过渡 —— swup 靠 transitionend 判定换页动画结束，
+   若把过渡声明也删掉，swup 会一直等不到事件、只能靠超时兜底。 */
+html.is-animating .transition-main {
+  opacity: 0;
+}
+
+/* 离开动画
+   同上：去掉「向上滑出」的位移，只保留淡出。 */
+html.is-animating.is-leaving .transition-leaving {
+  opacity: 0;
+}
+
+/* 覆盖 @swup/astro 默认进入/离开动画
+   @swup/astro 内置：
+     html.is-entering .transition-main { opacity:0; transform:translateY(1.5rem) }
+     html.is-leaving .transition-leaving { opacity:0; transform:translateY(-1rem) }
+   这是「上浮」与「切换卡」感知的根因 —— 每次切页主栏从下方 24px 滑入，
+   在跨境网络下 120ms 动画内要完成 24px 位移，帧率不足就显卡。
+   改为纯 opacity 过渡（与 is-animating 分支一致）。 */
+html.is-entering .transition-main {
+  opacity: 0;
+  transform: none;
+}
+
+html.is-leaving .transition-leaving {
+  opacity: 0;
+  transform: none;
+}
+
+/* 侧栏过渡：禁用「all」全属性过渡
+   swup 切页时 sidebar 的 opacity/transform/位置都可能短暂跳变，
+   transition: "all" 会让侧栏在每次换页都做完整过渡 → 视觉上「上移一下又下来」。
+   改为 opacity 过渡（侧栏显隐只涉及 opacity）。 */
+#sidebar {
+  transition: opacity var(--transition-duration) var(--transition-easing);
+}
+
+/* 导航栏 z-index 兜底
+   paper-header.css 的 body::after 是 z-index:45 的固定遮罩。
+   #top-row (父级) 的 z-index 是 50，#navbar-wrapper 继承后 > 45，
+   无需单独设 z-index。若设了较低的值（如 20），会被遮罩覆盖 → 导航栏上方漏内容。 */
+/* #navbar-wrapper { z-index: 20; } ← 删除，让 #navbar-wrapper 继承 #top-row 的 50 */
+
+/* 2026-10-07：移除「首页隐藏 body::after 遮罩」。
+   该规则 2026-10-06 加入，本意规避深色 hero 上的「洗白带」，
+   副作用是首页吸顶后导航上方缝隙漏出 hero（用户反馈）。
+   还原 2026-10-02 工作态：遮罩在首页保持可见（z-index:45 < #top-row:50），
+   导航压在遮罩之上，只补导航上方缝隙。 */
+
+/* Swup fade 动画 */
+html.is-changing .transition-swup-fade {
+  transition: opacity var(--transition-duration) ease-out, transform var(--transition-duration) ease-out;
+}
+
+html.is-animating .transition-swup-fade {
+  opacity: 0;
+  transform: translateY(var(--transition-translate));
+}
+
+/* 淡入动画 */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--transition-translate));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-out-down {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--transition-translate) * -1));
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 页面加载动画
+   2026-10-06：整站去掉「卡片上浮」入场效果。
+   原实现是 opacity:0 + fade-in-up（translateY 1.5rem → 0）+ nth-child 逐个延迟，
+   于是每次加载/换页正文与侧栏的卡片都会从下往上依次浮出，观感拖沓。
+   现在直接呈现：静态 opacity:1，不播动画、不加延迟。 */
+.onload-animation,
+.onload-animation-fade-in {
+  opacity: 1;
+  animation: none;
+}
+
+/* 渐进式动画延迟（已废弃）
+   2026-10-06：卡片不再逐个浮出，stagger 延迟整段移除。
+   --transition-stagger 变量本身保留（模板里可能仍有内联 animationDelay 在消费它），
+   但已不影响任何可见效果。 */
+
+/* 特殊元素的动画 */
+.transition-slide-in {
+  opacity: 0;
+  transform: translateY(calc(var(--transition-translate) * 1.2));
+  transition: all calc(var(--transition-duration) * 1.5) var(--transition-easing);
+}
+
+.transition-slide-in.active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 卡片动画 */
+.card-animation {
+  opacity: 0;
+  transform: translateY(calc(var(--transition-translate) * 1.5)) scale(0.98);
+  transition: all calc(var(--transition-duration) * 1.2) var(--transition-easing);
+}
+
+.card-animation.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* 导航动画 */
+.nav-animation {
+  opacity: 0;
+  transform: translateX(calc(var(--transition-translate) * -1));
+  transition: all calc(var(--transition-duration) * 0.8) var(--transition-easing);
+}
+
+.nav-animation.loaded {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* 性能优化 */
+.transition-main,
+.transition-leaving,
+.onload-animation,
+.transition-slide-in,
+.card-animation {
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+/* GPU 加速优化 - 用于 wave 等重型动画 */
+.gpu-accelerated {
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  isolation: isolate;
+}
+
+/* View Transitions API - 主题切换动画 */
+::view-transition-old(root) {
+  animation: theme-fade-out 0.25s ease-out forwards;
+  z-index: 2;
+}
+
+::view-transition-new(root) {
+  animation: theme-fade-in 0.25s ease-in forwards;
+  z-index: 1;
+}
+
+@keyframes theme-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 主题切换期间禁用复杂动画 */
+.is-theme-transitioning .waves > .parallax use,
+.is-theme-transitioning .sakura-canvas,
+.is-theme-transitioning .animation-element {
+  animation-play-state: paused !important;
+}
+
+/* 移动端性能优化 */
+@media (width < 768px) {
+  .transition-main,
+  .transition-leaving,
+  .onload-animation,
+  .transition-slide-in,
+  .card-animation {
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+  }
+}
+
+/* 减少动画的用户偏好设置 */
+@media (prefers-reduced-motion: reduce) {
+  .transition-main,
+  .transition-leaving,
+  .onload-animation,
+  .transition-slide-in,
+  .card-animation,
+  .nav-animation,
+  .waves > .parallax use,
+  .sakura-canvas,
+  .animation-element {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    will-change: auto !important;
+  }
+}

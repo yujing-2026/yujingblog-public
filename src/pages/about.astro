@@ -1,0 +1,388 @@
+---
+import Comment from "@components/comment/index.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import "../styles/paper-page.css";
+
+const title = "关于";
+---
+
+<MainGridLayout title={title}>
+	<!-- 引入右侧边栏布局管理器 -->
+	<script>
+		import("../scripts/right-sidebar-layout.js");
+	</script>
+
+	<article class="article-paper article-paper--with-top-img article-paper--page-top-img article-paper--scene-top-img card-base relative z-10 w-full">
+		<figure class="article-top-img article-top-img--page" aria-label="关于我">
+			<img
+				src="/assets/pages/about-top.webp?v=5"
+				alt=""
+				loading="eager"
+				fetchpriority="high"
+				referrerpolicy="no-referrer"
+				draggable="false"
+			/>
+		</figure>
+
+		<header class="article-header">
+			<span class="label-pill">关于</span>
+			<h1>{title}</h1>
+		</header>
+
+		<p class="about-quote">我是谁，大概只能由这些页面慢慢回答。</p>
+
+		<div class="about-section-block">
+			<h2 class="about-heading">关于我 / About Me</h2>
+			<div class="about-intro">
+				<p class="about-intro__line">你好，我是 YuJing。一个正在服徭役的物化生方向高二在读生。</p>
+				<p class="about-intro__line">白天在方程式和实验报告里来回横跳，晚上折腾设备、修博客、写点没头没尾的草稿。</p>
+				<p class="about-intro__line">这座小站对我而言更像一个记忆终端：把那些跑起来的、跑不起来的，都暂时存在这里。</p>
+			</div>
+
+			<div class="about-card-grid">
+				<div class="about-me-card">
+					<span class="about-card-index">01 / 现在</span>
+					<h3>在做什么</h3>
+					<p>物化生高中生，偶尔写些技术日志。最近在折腾刷机、救砖、写脚本，以及把博客这块地一点点修平整。对 AI 又爱又怕，但总忍不住多问两句。</p>
+				</div>
+				<div class="about-me-card">
+					<span class="about-card-index">02 / 性格</span>
+					<h3>是什么样的人</h3>
+					<p>算不上外向，但欢迎来聊两句。会为一点小事较真很久，也会因为今天天气好而心情不错。比起「去过哪」，我更想知道「还该去哪」。</p>
+				</div>
+				<div class="about-me-card">
+					<span class="about-card-index">03 / 写作</span>
+					<h3>为什么写博客</h3>
+					<p>记一些无用的日常，和有光的时刻。写下来，就不算完全忘记；发出来，也许刚好有人需要。这里不是删除，而是封存。</p>
+				</div>
+			</div>
+		</div>
+
+		<div class="about-section-block">
+			<h2 class="about-heading">关于此博客 / About This Site</h2>
+			<p class="about-section-lead">代码公开，内容私有。程序是大家的，日记是我自己的。</p>
+
+			<h3 class="about-subheading">站点档案</h3>
+			<div class="about-card-grid about-card-grid--two">
+				<div class="about-info-card">
+					<span class="about-card-index">SITE</span>
+					<h4>域名与部署</h4>
+					<p><a href="https://yujingblog.top" target="_blank" rel="noopener">yujingblog.top</a>，推送到 <code>main</code> 后由 Vercel 原生 Git 集成自动构建发布。</p>
+				</div>
+				<div class="about-info-card">
+					<span class="about-card-index">CODE</span>
+					<h4>站点代码</h4>
+					<p><a href="https://github.com/yujing-2026/yujingblog-public" target="_blank" rel="noopener">yujingblog-public</a> 已公开，模板、样式、组件与 Serverless 函数都在这里。</p>
+				</div>
+				<div class="about-info-card">
+					<span class="about-card-index">PRIVATE</span>
+					<h4>内容仓库</h4>
+					<p><code>yujingblog-content</code> 仍为私有仓库：文章与站点说明在这里维护，只有构建流程读取。</p>
+				</div>
+				<div class="about-info-card">
+					<span class="about-card-index">HISTORY</span>
+					<h4>博客历史</h4>
+					<p>从 2026 年 7 月的旧站「YuJing の宝藏之地」（Next.js）推倒重来，换成 Astro，才有了现在这座记忆终端。</p>
+				</div>
+			</div>
+
+			<h3 class="about-subheading">技术栈 / Tech Stack</h3>
+			<div class="about-stack">
+				<a class="about-stack-card" href="https://astro.build" target="_blank" rel="noopener">
+					<span class="about-card-index">核心框架</span>
+					<strong>Astro 7</strong>
+					<small>站点骨架，内容驱动的静态构建方式</small>
+				</a>
+				<a class="about-stack-card" href="https://www.typescriptlang.org" target="_blank" rel="noopener">
+					<span class="about-card-index">核心框架</span>
+					<strong>TypeScript</strong>
+					<small>全站类型安全，配置和数据都靠它兜底</small>
+				</a>
+				<a class="about-stack-card" href="https://svelte.dev" target="_blank" rel="noopener">
+					<span class="about-card-index">核心框架</span>
+					<strong>Svelte 5</strong>
+					<small>音乐播放器、看板娘与搜索的交互岛屿</small>
+				</a>
+				<a class="about-stack-card" href="https://tailwindcss.com" target="_blank" rel="noopener">
+					<span class="about-card-index">核心框架</span>
+					<strong>Tailwind CSS 4</strong>
+					<small>布局骨架，纸质皮肤写在自定义 CSS 里</small>
+				</a>
+				<a class="about-stack-card" href="https://swup.js.org" target="_blank" rel="noopener">
+					<span class="about-card-index">体验与动效</span>
+					<strong>Swup</strong>
+					<small>无刷新切页，淡入淡出不闪屏</small>
+				</a>
+				<a class="about-stack-card" href="https://pagefind.app" target="_blank" rel="noopener">
+					<span class="about-card-index">体验与动效</span>
+					<strong>Pagefind</strong>
+					<small>纯静态全文搜索，不用后端</small>
+				</a>
+				<a class="about-stack-card" href="https://expressive-code.com" target="_blank" rel="noopener">
+					<span class="about-card-index">内容与渲染</span>
+					<strong>Expressive Code</strong>
+					<small>代码块高亮、行号与文件标签</small>
+				</a>
+				<a class="about-stack-card" href="https://mdxjs.com" target="_blank" rel="noopener">
+					<span class="about-card-index">内容与渲染</span>
+					<strong>MDX / Markdown</strong>
+					<small>文章与页面说明的书写方式</small>
+				</a>
+				<a class="about-stack-card" href="https://twikoojs.github.io" target="_blank" rel="noopener">
+					<span class="about-card-index">数据与评论</span>
+					<strong>Twikoo</strong>
+					<small>评论与留言板，跑在自己的 Serverless 上</small>
+				</a>
+				<a class="about-stack-card" href="https://vercel.com" target="_blank" rel="noopener">
+					<span class="about-card-index">部署与数据</span>
+					<strong>Vercel</strong>
+					<small>静态托管、Serverless 函数与 Git 集成</small>
+				</a>
+				<a class="about-stack-card" href="https://github.com" target="_blank" rel="noopener">
+					<span class="about-card-index">部署与数据</span>
+					<strong>GitHub</strong>
+					<small>站点代码与私有内容仓库都在这里</small>
+				</a>
+				<a class="about-stack-card" href="https://umami.is" target="_blank" rel="noopener">
+					<span class="about-card-index">部署与数据</span>
+					<strong>Umami</strong>
+					<small>轻量访问统计，不塞第三方追踪脚本</small>
+				</a>
+			</div>
+
+			<h3 class="about-subheading">开源借鉴 / Credits</h3>
+			<p class="about-section-lead">这座小站不是从零长出来的。站在这些项目的肩膀上，才有了现在能亮起来的终端。</p>
+			<div class="about-card-grid about-card-grid--two">
+				<div class="about-credit-card">
+					<span class="about-card-index">TEMPLATE</span>
+					<h4><a href="https://github.com/LyraVoid/Mizuki" target="_blank" rel="noopener">LyraVoid/Mizuki</a></h4>
+					<p>博客主体模板，本站在此基础上深度定制布局、组件与数据层。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">THEME</span>
+					<h4><a href="https://github.com/Homulilly/hexo-theme-flatpaper" target="_blank" rel="noopener">hexo-theme-flatpaper</a></h4>
+					<p>纸质皮肤、手绘虚线、胶带与马克笔效果的视觉来源。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">PROJECT</span>
+					<h4><a href="https://github.com/lucian0107/iFlytek-C8hPro-Crack" target="_blank" rel="noopener">iFlytek-C8hPro-Crack</a></h4>
+					<p>学习机刷机研究；从拆机、救砖到自动化脚本，抛砖引玉。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">PROJECT</span>
+					<h4><a href="https://github.com/ZyPLJ/NoteWeb" target="_blank" rel="noopener">NoteWeb · 便签墙</a></h4>
+					<p>可以在博客里随手贴一张便签的小工具。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">SERVICE</span>
+					<h4><a href="https://github.com/twikoojs/twikoo" target="_blank" rel="noopener">Twikoo</a></h4>
+					<p>评论与留言板系统，简洁、免费，部署在自己的 Serverless 上。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">SERVICE</span>
+					<h4><a href="https://github.com/MarSeventh/CloudFlare-ImgBed" target="_blank" rel="noopener">CloudFlare ImgBed</a></h4>
+					<p>自建图床，让图片和博客一起待在自己手里。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">TOOL</span>
+					<h4><a href="https://github.com/lyswhut/lx-music-desktop" target="_blank" rel="noopener">LX Music</a></h4>
+					<p>常听的音乐工具；也写过一篇推荐，算作小小的致谢。</p>
+				</div>
+				<div class="about-credit-card">
+					<span class="about-card-index">TOOL</span>
+					<h4><a href="https://github.com/ClassIsland/ClassIsland" target="_blank" rel="noopener">ClassIsland</a></h4>
+					<p>班级屏幕信息工具；也启发过我折腾教室热点那点事。</p>
+				</div>
+			</div>
+		</div>
+
+		<div class="about-section-block about-changelog-block">
+			<h2 class="about-heading">更新日志 / Changelog</h2>
+			<p class="about-section-lead">这座小站一直在改。完整的提交与时间线，去 <a href="/changelog/">更新日志页</a> 看。</p>
+		</div>
+	</article>
+
+	<div class="mt-4">
+		<Comment path="/about" />
+	</div>
+</MainGridLayout>
+
+<style>
+	.about-quote {
+		margin: 0.6rem 0 1.6rem;
+		font-size: 0.95rem;
+		color: var(--ink-soft, #4a5751);
+		font-style: italic;
+	}
+
+	.about-section-block {
+		margin: 1.9rem 0;
+		padding-top: 1.2rem;
+		border-top: 1px dashed var(--paper-dash, rgba(89, 62, 30, 0.24));
+	}
+
+	.about-heading {
+		margin: 0 0 1rem;
+		font-size: 1.35rem;
+		color: var(--ink, #2c3531);
+	}
+
+	.about-subheading {
+		margin: 1.5rem 0 0.8rem;
+		font-size: 1rem;
+		color: var(--color-accent-strong, #4f8862);
+	}
+
+	.about-section-lead {
+		margin: 0.3rem 0 0.9rem;
+		font-size: 13px;
+		line-height: 1.8;
+		color: var(--ink-soft, #4a5751);
+	}
+
+	.about-section-lead a {
+		color: var(--color-accent-strong, #4f8862);
+		text-decoration: none;
+		border-bottom: 1px dashed currentColor;
+	}
+
+	.about-intro {
+		position: relative;
+		display: grid;
+		gap: 0.6rem;
+		padding: 1.2rem 1.4rem;
+		border: 2px dashed var(--paper-dash, rgba(89, 62, 30, 0.24));
+		border-radius: var(--radius-handdrawn, 255px 15px 225px 15px / 15px 225px 15px 255px);
+		background: color-mix(in srgb, var(--color-accent-soft, #d8e8d2) 32%, transparent);
+	}
+
+	.about-intro__line {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.85;
+		color: var(--ink-soft, #4a5751);
+	}
+
+	.about-card-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 0.85rem;
+		margin-top: 1rem;
+	}
+
+	.about-card-grid--two {
+		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	}
+
+	.about-me-card,
+	.about-info-card,
+	.about-credit-card,
+	.about-stack-card {
+		position: relative;
+		display: block;
+		padding: 0.9rem 1rem;
+		border: 1px dashed var(--paper-dash, rgba(89, 62, 30, 0.24));
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--paper, #fffdf6) 92%, transparent);
+		transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+	}
+
+	.about-me-card:hover,
+	.about-info-card:hover,
+	.about-credit-card:hover,
+	.about-stack-card:hover {
+		transform: translateY(-2px) rotate(-0.4deg);
+		border-color: var(--color-accent-strong, #4f8862);
+		box-shadow: 0 5px 16px rgba(82, 64, 38, 0.08);
+	}
+
+	.about-card-index {
+		display: block;
+		margin-bottom: 0.45rem;
+		font-size: 10px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--muted, #8a8678);
+	}
+
+	.about-me-card h3,
+	.about-info-card h4,
+	.about-credit-card h4 {
+		margin: 0 0 0.55rem;
+		font-size: 15px;
+		line-height: 1.4;
+		color: var(--ink, #2c3531);
+	}
+
+	.about-me-card p,
+	.about-info-card p,
+	.about-credit-card p {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.75;
+		color: var(--ink-soft, #4a5751);
+	}
+
+	.about-info-card code {
+		font-size: 12px;
+	}
+
+	.about-credit-card h4 a {
+		color: var(--color-accent-strong, #4f8862);
+		text-decoration: none;
+	}
+
+	.about-credit-card h4 a:hover {
+		text-decoration: underline;
+	}
+
+	.about-stack {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: 0.7rem;
+	}
+
+	.about-stack-card {
+		text-decoration: none;
+		color: inherit;
+	}
+
+	.about-stack-card:hover {
+		color: inherit;
+	}
+
+	.about-stack-card strong {
+		display: block;
+		font-size: 14px;
+		line-height: 1.4;
+		color: var(--ink, #2c3531);
+	}
+
+	.about-stack-card small {
+		display: block;
+		margin-top: 0.35rem;
+		font-size: 12px;
+		line-height: 1.6;
+		color: var(--ink-soft, #4a5751);
+	}
+
+	.about-changelog-block {
+		margin-bottom: 0.4rem;
+	}
+
+	:root.dark .about-intro,
+	:root.dark .about-me-card,
+	:root.dark .about-info-card,
+	:root.dark .about-credit-card,
+	:root.dark .about-stack-card {
+		background: color-mix(in srgb, var(--card, #1f2430) 88%, transparent);
+	}
+
+	@media (max-width: 600px) {
+		.about-card-grid,
+		.about-card-grid--two,
+		.about-stack {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

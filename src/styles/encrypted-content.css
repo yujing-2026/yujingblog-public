@@ -1,0 +1,31 @@
+/* ===========================================================================
+   encrypted-content.css — 加密文章解锁后的最小兼容层
+   统一 MD 渲染后：解密内容自带 .markdown-content 容器（见 Encryptor.astro），
+   正文 / 代码块 / 行内代码 / 语言徽标等全部由全局 paper-markdown.css 渲染。
+   本文件只保留与渲染皮肤无关的交互层修正；
+   旧版「复刻 markdown.css + expressive-code 皮肤」的规则已全部移除
+   （那些 ID 选择器会压过 paper-markdown.css，导致加密文章解锁后两套皮肤打架）。
+   =========================================================================== */
+
+@reference "tailwindcss";
+
+/* 允许代码文本被选择 */
+#decrypted-content .expressive-code .frame pre,
+#decrypted-content .expressive-code .frame code {
+  user-select: text;
+}
+
+/* 代码行号不可选，但行内容可选 */
+#decrypted-content .expressive-code code span.line::before,
+#decrypted-content .expressive-code .ec-line .gutter .ln {
+  user-select: none;
+}
+
+/* 隐藏最后的空行 */
+#decrypted-content .expressive-code code span.line:last-child:empty,
+#decrypted-content
+  .expressive-code
+  code
+  span.line:last-child:has(> span:empty:only-child) {
+  display: none;
+}

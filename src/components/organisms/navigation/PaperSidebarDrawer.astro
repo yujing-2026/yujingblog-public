@@ -1,0 +1,348 @@
+---
+/**
+ * PaperSidebarDrawer —— FlatPaper 的窄屏侧栏抽屉（1:1 复刻）
+ *
+ * 原版：layout/_partial/header.ejs 的 aside#paper-sidebar-drawer
+ *       （drawer-toolbar + nav-card + profile-card + brand-link-card +
+ *         categories-card + tag-card，全部塞进一个从左侧滑入的 aside）
+ * 样式：src/styles/paper-responsive.css 的 960px 段（已整段移植，含
+ *       .drawer-toolbar / .drawer-accent-options / .nav-card /
+ *       .site-nav-drawer / .drawer-nav-* / .paper-sidebar--right 定位）
+ * 行为：public/js/paper-header.js 的 initSidebarToggles / initDrawerNav
+ *       （开合 + backdrop + aria-expanded + 分组手风琴）
+ *
+ * 本站与 flatpaper 的两处差异：
+ *   1. flatpaper 的 aside 在 .paper-shell 里，靠 `.paper-shell > .paper-sidebar--right`
+ *      定位；本站抽屉挂在 header 下（与汉堡同处），所以这里用 #paper-sidebar-drawer
+ *      自己补 fixed 定位（同样只在 ≤960px 生效）。
+ *   2. 主题色：flatpaper 是 7 个独立 swatch 按钮；本站复用 PaperAccentPicker 的
+ *      数据属性（data-accent-option / data-hue），外面套一个 .accent-picker 让
+ *      paper-header.js 的 initAccentPicker 直接接管，无需另写绑定。
+ */
+import { Icon } from "astro-icon/components";
+
+import { getCategoryList, getSortedPosts, getTagList } from "../../../utils/content-utils";
+import type { NavBarLink } from "../../../types/config";
+import { navBarConfig } from "../../../config";
+import { url } from "../../../utils/url-utils";
+import PaperCategoriesCard from "../../widgets/sidebar/PaperCategoriesCard.astro";
+import PaperProfileCard from "../../widgets/sidebar/PaperProfileCard.astro";
+import PaperTagsCard from "../../widgets/sidebar/PaperTagsCard.astro";
+
+interface Props {
+	/** 过滤后的导航链接（由 PaperHeader 传入，避免重复实现 featurePages 过滤） */
+	links?: NavBarLink[];
+}
+
+const { links = navBarConfig.links } = Astro.props;
+
+const currentPath = Astro.url.pathname;
+
+const ACCENTS = [
+	{ key: "orange", hue: 60 },
+	{ key: "purple", hue: 290 },
+	{ key: "sakura", hue: 345 },
+	{ key: "blue", hue: 230 },
+	{ key: "pink", hue: 320 },
+	{ key: "green", hue: 140 },
+	{ key: "black", hue: 30 },
+];
+
+const hrefOf = (link: NavBarLink) => (link.external ? link.url : url(link.url));
+
+const isActive = (href: string) => {
+	const raw = String(href || "").trim();
+	if (!raw || raw.charAt(0) === "#" || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw))
+		return false;
+	const path = href === "/" ? "/" : url(href);
+	if (path === "/") return currentPath === "/" || currentPath === "";
+	return currentPath.startsWith(path);
+};
+
+const groupActive = (link: NavBarLink) =>
+	(link.children ?? []).some((child) => isActive(child.url));
+
+const brandMenu = navBarConfig.brandMenu ?? [];
+
+const [allPosts, categoryList, tagList] = await Promise.all([
+	getSortedPosts(),
+	getCategoryList(),
+	getTagList(),
+]);
+---
+
+<div class="sidebar-backdrop" aria-hidden="true"></div>
+
+<aside class="paper-sidebar paper-sidebar--right" id="paper-sidebar-drawer" aria-label="侧边栏">
+	<div class="drawer-toolbar">
+		<div class="drawer-accent-options">
+			{/* 复用 .accent-picker 结构，让 initAccentPicker 直接绑定这排 swatch */}
+			<div class="accent-picker" data-default-accent="green">
+				<button class="icon-button accent-toggle" type="button" aria-label="选择主题色" hidden>
+					<Icon name="lucide:palette" is:inline />
+				</button>
+				<div class="accent-menu" role="menu" aria-label="主题色">
+					{
+						ACCENTS.map((a) => (
+							<button
+								type="button"
+								class="accent-option"
+								role="menuitemradio"
+								aria-label={a.key}
+								aria-checked="false"
+								aria-pressed="false"
+								data-accent-option={a.key}
+								data-hue={a.hue}
+							>
+								<span class={`accent-swatch accent-swatch--${a.key}`} aria-hidden="true" />
+							</button>
+						))
+					}
+				</div>
+			</div>
+		</div>
+		<button
+			class="icon-button drawer-close js-sidebar-close"
+			type="button"
+			aria-label="关闭侧边栏"
+		>
+			<Icon name="lucide:x" is:inline />
+		</button>
+	</div>
+
+	<section class="side-card nav-card">
+		<nav class="site-nav-drawer" aria-label="移动端导航">
+			{
+				links.map((link) =>
+					link.children && link.children.length > 0 ? (
+						<div class:list={["drawer-nav-group", { active: groupActive(link) }]}>
+							<button class="drawer-nav-parent" type="button" aria-expanded="false">
+								{link.icon && <Icon name={link.icon} is:inline />}
+								<span>{link.name}</span>
+							</button>
+							<div class="drawer-nav-children">
+								{link.children.map((child) => (
+									<a
+										class:list={[{ active: isActive(child.url) }]}
+										href={hrefOf(child)}
+										target={child.external ? "_blank" : undefined}
+										rel={child.external ? "noopener noreferrer" : undefined}
+										data-drawer-link
+									>
+										{child.icon && <Icon name={child.icon} is:inline />}
+										<span>{child.name}</span>
+									</a>
+								))}
+							</div>
+						</div>
+					) : (
+						<a
+							class:list={[{ active: isActive(link.url) }]}
+							href={hrefOf(link)}
+							target={link.external ? "_blank" : undefined}
+							rel={link.external ? "noopener noreferrer" : undefined}
+							data-drawer-link
+						>
+							{link.icon && <Icon name={link.icon} is:inline />}
+							<span>{link.name}</span>
+						</a>
+					),
+				)
+			}
+		</nav>
+	</section>
+
+	<PaperProfileCard
+		postCount={allPosts.length}
+		categoryCount={categoryList.length}
+		tagCount={tagList.length}
+	/>
+
+	{
+		brandMenu.length > 0 && (
+			<section class="side-card brand-link-card">
+				<div class="brand-link-group">
+					<div class="brand-link-title">快捷入口</div>
+					<div class="brand-link-list">
+						{brandMenu.map((item) => (
+							<a
+								href={hrefOf(item)}
+								target={item.external ? "_blank" : undefined}
+								rel={item.external ? "noopener noreferrer" : undefined}
+							>
+								{item.icon && <Icon name={item.icon} is:inline />}
+								<span>{item.name}</span>
+							</a>
+						))}
+					</div>
+				</div>
+			</section>
+		)
+	}
+
+	<PaperCategoriesCard limit={6} />
+	<PaperTagsCard limit={12} />
+</aside>
+
+<style is:global>
+	/* 抽屉不在 .paper-shell 内，补 960px 以下的固定定位（数值照搬
+	   paper-responsive.css 里 .paper-shell > .paper-sidebar--right 那段） */
+	@media (max-width: 960px) {
+		#paper-sidebar-drawer {
+			position: fixed;
+			top: 0;
+			left: 0;
+			bottom: 0;
+			z-index: 65;
+			display: flex;
+			flex-direction: column;
+			gap: 14px;
+			width: min(86vw, 320px);
+			max-width: 100vw;
+			max-height: none;
+			margin: 0;
+			padding: 14px 18px 26px;
+			background: var(--bg);
+			border-right: 2px dashed var(--dash);
+			box-shadow: none;
+			transform: translateX(-100%);
+			transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
+			visibility: hidden;
+			overscroll-behavior: contain;
+		}
+
+		#paper-sidebar-drawer.is-open {
+			box-shadow: 12px 0 28px rgba(60, 44, 22, 0.18);
+			transform: translateX(0);
+			visibility: visible;
+		}
+
+		/* 工具栏里的主题色：把这排 swatch 拍平成静态行（原 .accent-menu 是浮层） */
+		#paper-sidebar-drawer .accent-picker {
+			display: block;
+			position: static;
+		}
+
+		#paper-sidebar-drawer .accent-toggle {
+			display: none;
+		}
+
+		#paper-sidebar-drawer .accent-menu {
+			position: static;
+			display: flex;
+			flex-wrap: nowrap;
+			gap: 2px;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: transparent;
+			box-shadow: none;
+			opacity: 1;
+			visibility: visible;
+			transform: none;
+			pointer-events: auto;
+		}
+
+		/* 抽屉里的导航图标（astro-icon 的 svg 没有 .lucide 类名，按标签兜底） */
+		#paper-sidebar-drawer .site-nav-drawer a svg,
+		#paper-sidebar-drawer .drawer-nav-parent svg,
+		#paper-sidebar-drawer .brand-link-list a svg {
+			width: 17px;
+			height: 17px;
+			flex: 0 0 17px;
+			color: var(--muted);
+			transition: color 0.2s ease;
+		}
+
+		#paper-sidebar-drawer .brand-link-list a svg {
+			width: 16px;
+			height: 16px;
+			flex: 0 0 16px;
+		}
+
+		#paper-sidebar-drawer .site-nav-drawer a:hover svg,
+		#paper-sidebar-drawer .site-nav-drawer a.active svg,
+		#paper-sidebar-drawer .drawer-nav-parent:hover svg,
+		#paper-sidebar-drawer .drawer-nav-group.active > .drawer-nav-parent svg {
+			color: var(--color-accent-strong);
+		}
+
+		#paper-sidebar-drawer .side-card {
+			flex: 0 0 auto;
+			margin: 0;
+		}
+
+		/* 抽屉滚到底部时，让最后一张卡不贴边 */
+		#paper-sidebar-drawer > .side-card:last-child {
+			margin-bottom: 6px;
+		}
+	}
+
+	/* 桌面端：抽屉与遮罩都不存在（导航在 .site-nav 里） */
+	@media (min-width: 961px) {
+		#paper-sidebar-drawer,
+		.sidebar-backdrop {
+			display: none;
+		}
+	}
+
+	body.sidebar-open {
+		overflow: hidden;
+	}
+
+</style>
+
+<script is:inline>
+	(function () {
+		"use strict";
+
+		function drawer() {
+			return document.getElementById("paper-sidebar-drawer");
+		}
+
+		function closeDrawer() {
+			var el = drawer();
+			if (el) el.classList.remove("is-open");
+			var backdrop = document.querySelector(".sidebar-backdrop");
+			if (backdrop) backdrop.classList.remove("is-open");
+			document.body.classList.remove("sidebar-open");
+			document.querySelectorAll(".js-sidebar-toggle").forEach(function (b) {
+				b.setAttribute("aria-expanded", "false");
+			});
+		}
+
+		/* 点抽屉里的导航项即关抽屉：否则换页过渡时抽屉会浮在旧页面上，
+		   新页面渲染出来再闪一下才消失（原版注释里专门处理过这一点） */
+		if (!document.documentElement.dataset.paperDrawerLinks) {
+			document.documentElement.dataset.paperDrawerLinks = "1";
+			document.addEventListener("click", function (event) {
+				if (!event.target.closest) return;
+				if (!event.target.closest("#paper-sidebar-drawer a[data-drawer-link]")) return;
+				closeDrawer();
+			});
+		}
+
+		/* Esc 关闭（paper-header.js 只管导航下拉，不管抽屉） */
+		if (!document.documentElement.dataset.paperDrawerEsc) {
+			document.documentElement.dataset.paperDrawerEsc = "1";
+			document.addEventListener("keydown", function (event) {
+				if (event.key !== "Escape") return;
+				var el = drawer();
+				if (el && el.classList.contains("is-open")) closeDrawer();
+			});
+		}
+
+		/* 视口变宽到 961px 以上时收起（否则抽屉会留在桌面布局上） */
+		if (!document.documentElement.dataset.paperDrawerBp) {
+			document.documentElement.dataset.paperDrawerBp = "1";
+			var mq = window.matchMedia("(min-width: 961px)");
+			var onChange = function (e) {
+				if (e.matches) closeDrawer();
+			};
+			if (mq.addEventListener) mq.addEventListener("change", onChange);
+			else if (mq.addListener) mq.addListener(onChange);
+		}
+	})();
+</script>

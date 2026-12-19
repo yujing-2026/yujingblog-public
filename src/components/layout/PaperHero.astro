@@ -1,0 +1,606 @@
+---
+/**
+ * PaperHero —— 手账风首屏（1:1 移植 Homulilly/hexo-theme-flatpaper 的 home-hero）
+ *
+ * 来源：layout/_partial/home-hero.ejs (271 行) + _components/home-hero.styl (934 行)
+ *      + source/js/main.js 的 initHomeHero 交互段
+ *
+ * 与原版保持一致的能力：
+ *   · 纯纸张底 / 图片底 两种模式（home-hero--image）
+ *   · 贴纸层（内置便签 + 自定义图片贴纸），可拖拽、可 shuffle
+ *   · 右上工具组：shuffle + 主题亮暗切换
+ *   · eyebrow（绿点 + 副标题）/ h1 / bio / 波浪分隔线 / 社交换行
+ *   · 底部下拉纸签 CTA（呼吸动画 + hover 按压动画）
+ *   · 外链二次确认气泡（hero-visit-confirm）
+ *   · 社交链接超宽自动裁切（syncClippedHeroLinks）
+ *
+ * 内容取自本博客现有配置：
+ *   siteConfig.title / siteConfig.subtitle / profileConfig.avatar / profileConfig.bio
+ *   / profileConfig.links
+ */
+import { Icon } from "astro-icon/components";
+import { profileConfig, siteConfig } from "../../config";
+import SocialIcon from "@components/widgets/sidebar/SocialIcon.astro";
+
+interface Props {
+	/** 首屏背景图；留空则用纯纸张底（照搬 FlatPaper 的 --image 分支） */
+	image?: string;
+	/** 背景图列表；>1 张时输出 data-hero-images，由脚本随机挑一张（照搬 FlatPaper） */
+	images?: string[];
+	/**
+	 * 移动端背景图（照搬原版 mobile_image）：
+	 *   true   = 移动端沿用桌面那张图（原版 home-hero--mobile-image）
+	 *   false  = 移动端回退纯纸张底
+	 *   "路径" = 移动端单独用这张图（写入 --hero-bg-image-mobile）
+	 */
+	mobileImage?: boolean | string;
+	/** 照片渐进加载与滚动离场（对应原版 image_progressive） */
+	imageProgressive?: boolean;
+	/** 渐进开屏用的占位小图（对应原版 image_placeholder）；留空则不启用 LQIP 模糊层 */
+	imagePlaceholder?: string;
+	/** 上下遮罩浓度 [top, bottom] */
+	imageOverlay?: [number, number];
+	/** 便签贴纸文字（对应原版 builtin-note） */
+	noteText?: string;
+	/** 自定义贴纸：[{ image, link?, alt?, size? }] */
+	stickers?: Array<{
+		image: string;
+		link?: string;
+		alt?: string;
+		size?: number;
+	}>;
+	/** 是否允许拖拽贴纸 */
+	stickersDraggable?: boolean;
+	/** 下拉 CTA 文案 */
+	ctaText?: string;
+	/** 下拉目标锚点 id */
+	ctaTarget?: string;
+	/**
+	 * 下拉纸签背景："random" = 原版 9 个纸卡/贴纸组合随机，
+	 * "01".."09" 固定预设，其他值按自定义背景图处理。
+	 */
+	ctaBackground?: string;
+	/**
+	 * 首屏个签下方的快捷链接行（文字链接，区别于右下角的社交书签图标条）。
+	 * 数据来自 siteConfig.paperHero.links（编辑器「首屏」tab 可编辑）。
+	 */
+	links?: Array<{ name: string; url: string }>;
+	/**
+	 * 打字机（对应原版 home_hero.typed）：个签逐字打出。
+	 * lines 留空时用 profileConfig.bio。
+	 */
+	typed?: {
+		enable: boolean;
+		loop?: boolean;
+		typeSpeed?: number;
+		lines?: string[];
+	};
+}
+
+const {
+	image = "",
+	images,
+	mobileImage = false,
+	imageProgressive = false,
+	imagePlaceholder = "",
+	imageOverlay = [0.2, 0.2],
+	noteText = "今天也要\n好好生活",
+	stickers = [],
+	stickersDraggable = true,
+	ctaText = "开始阅读",
+	ctaTarget = "paper-home-content",
+	ctaBackground = "random",
+	links = [],
+	typed,
+} = Astro.props;
+
+// 背景图：images 数组优先，回退到单张 image（兼容旧调用）
+const heroImages = (
+	images && images.length > 0 ? images : image ? [image] : []
+).filter(Boolean);
+const heroImage = heroImages[0] ?? "";
+// >1 张才输出 data-hero-images 交给脚本随机（与原版一致：单张时无该属性）
+const heroImagesAttr =
+	heroImages.length > 1 ? JSON.stringify(heroImages) : undefined;
+
+// 原版 CTA 是 CSS 纸卡 + 内联 SVG 贴纸，不再依赖不存在的 cta-bg-*.webp。
+const ctaPresetMatch = /^0[1-9]$/.test(ctaBackground)
+	? ctaBackground
+	: "";
+const ctaPreset = ctaPresetMatch || "01";
+const ctaUsesRandom = ctaBackground === "random";
+const ctaImage =
+	ctaBackground && ctaBackground !== "random" && !ctaPresetMatch
+		? ctaBackground
+		: "";
+const ctaImageStyle = ctaImage
+	? `--hero-cta-bg: url("${ctaImage}");`
+	: undefined;
+const customStickerItems = stickers.slice(0, 5);
+const hasLinkedCustomStickers = customStickerItems.some((item) => !!item.link);
+
+const heroTitle = siteConfig.title;
+const heroSubtitle = profileConfig.name;
+const heroBio = profileConfig.bio;
+const heroAvatar = profileConfig.avatar;
+
+// 打字机（对应原版 home_hero.typed）：lines 留空时回退个签。
+// 无 JS / 减少动效时读者看到的是第一行原文，不会出现空行。
+const typedLines = (
+	typed?.lines && typed.lines.length > 0 ? typed.lines : [heroBio]
+)
+	.map((line) => (line ?? "").trim())
+	.filter(Boolean);
+const typedEnabled = Boolean(typed?.enable) && typedLines.length > 0;
+const typedSpeed =
+	typed?.typeSpeed && typed.typeSpeed > 0 ? Math.round(typed.typeSpeed) : 150;
+const typedLoop = typed?.loop ?? true;
+const typedFallback = typedLines[0] ?? heroBio;
+
+// 社交链接映射到原版 .socials a 的用法。
+// 只保留 icon 为合法 "prefix:name" 形式的条目（astro-icon 要求静态可解析的名字，
+// 空值或缺失冒号会回退到 local 图标集并导致构建中断）。
+const socials = (profileConfig.links ?? []).filter(
+	(l) =>
+		!!l.url &&
+		typeof l.icon === "string" &&
+		l.icon.includes(":") &&
+		l.icon.split(":")[0].length > 0 &&
+		l.icon.split(":")[1].length > 0,
+);
+
+// ⚠️ astro-icon sprite 白名单由构建期源码扫描生成，只认静态字面量。
+// 社交图标名是运行时变量，必须在此以字面量罗列一次才能进 sprite，
+// 否则书签图标渲染为空白（详见 PaperProfileCard.astro 内同名注释）。
+const ICON_SPRITE_MANIFEST = [
+	"fa7-brands:github",
+	"fa7-brands:bilibili",
+	"fa7-brands:qq",
+	"mdi:wechat",
+	"simple-icons:tiktok",
+];
+void ICON_SPRITE_MANIFEST;
+
+const [overlayTop, overlayBottom] = imageOverlay;
+
+// 移动端独立图源：mobileImage 传字符串时生效（原版 mobile_image: 路径）
+const heroMobileImage = typeof mobileImage === "string" ? mobileImage : "";
+const heroUsesMobileImage = mobileImage === true || !!heroMobileImage;
+// LQIP 占位层只在「有图 + 开渐进」时启用
+const heroPlaceholder = imageProgressive && heroImage ? imagePlaceholder : "";
+
+const heroClass = [
+	"home-hero",
+	image ? "home-hero--image" : "",
+	image && heroUsesMobileImage ? "home-hero--mobile-image" : "",
+	image && imageProgressive ? "home-hero--progressive" : "",
+	stickersDraggable ? "has-draggable-stickers" : "",
+	"home-hero--entrance",
+]
+	.filter(Boolean)
+	.join(" ");
+
+// 背景图内联变量（与原版一致，供 JS 随机切换 data-hero-images 时复用）
+const heroStyle = heroImage
+	? `--hero-bg-image: url("${heroImage}"); --hero-image-overlay-top: rgba(42, 33, 22, ${overlayTop}); --hero-image-overlay-bottom: rgba(42, 33, 22, ${overlayBottom});${
+			heroMobileImage ? ` --hero-bg-image-mobile: url("${heroMobileImage}");` : ""
+		}`
+	: "";
+---
+
+<section
+	class={heroClass}
+	aria-label="站点首屏"
+	data-paper-hero
+	style={heroStyle}
+	data-hero-images={heroImagesAttr}
+>
+	<script is:inline>
+		(function () {
+			var hero = document.currentScript && document.currentScript.parentNode;
+			if (!hero) return;
+			if (
+				window.matchMedia &&
+				window.matchMedia("(prefers-reduced-motion: reduce)").matches
+			)
+				return;
+			hero.setAttribute(
+				"data-entrance-at",
+				String(Math.round(window.performance ? performance.now() : 0)),
+			);
+			hero.classList.add("is-entering");
+			setTimeout(function () {
+				hero.classList.remove("is-entering");
+			}, 5000);
+		})();
+	</script>
+
+	<!-- 首帧打标：body.has-paper-hero 标记「本页有 hero」。
+	     （首屏页 Layout.astro 已 SSR 预置 has-paper-hero / is-hero-active，这里补标幂等）
+	     本脚本只维护 is-nav-docked（导航是否吸顶）——**仅供调试，无 CSS 消费者**。
+	     顶部遮罩（body::after）的显隐只看 is-hero-active，且绝不能用 is-nav-docked
+	     去隐藏它（见 paper-header.css 的 body::after 注释与 245b3c28 的教训）。 -->
+	<script is:inline>
+		document.body.classList.add("has-paper-hero");
+		(function () {
+			var heroEl = document.querySelector("[data-paper-hero]");
+			if (!heroEl) return;
+			var ticking = false;
+			var sync = function () {
+				ticking = false;
+				var header =
+					document.querySelector("#top-row .site-header") ||
+					document.querySelector(".site-header");
+				var docked = header
+					? header.getBoundingClientRect().top <= 17
+					: window.pageYOffset >= heroEl.offsetTop + heroEl.offsetHeight;
+				document.body.classList.toggle("is-nav-docked", docked);
+			};
+			window.addEventListener(
+				"scroll",
+				function () {
+					if (!ticking) {
+						ticking = true;
+						window.requestAnimationFrame(sync);
+					}
+				},
+				{ passive: true }
+			);
+			window.addEventListener("resize", sync, { passive: true });
+			sync();
+		})();
+	</script>
+
+	<!-- 照片独立层：与资料卡分离，保留原版层级和后续滚动效果能力。
+	     hero-lqip 是渐进开屏的模糊占位（照搬原版 image_progressive）：
+	     它先铺在网格第一格，照片层压在上面，照片预载完成后才淡入。 -->
+	{
+		heroImage && (
+			<div class="home-hero__backdrop" aria-hidden="true">
+				{heroPlaceholder && (
+					<div
+						class="hero-lqip"
+						hidden
+						style={`--hero-lqip: url("${heroPlaceholder}");`}
+					/>
+				)}
+				<div class="home-hero__media" />
+			</div>
+		)
+	}
+
+	<!-- 渐进开屏 loader（照搬原版 home-hero.ejs 的内联脚本）：
+	     必须在首帧前跑 —— 多图先随机挑一张（paper-hero.js 会因
+	     data-hero-image-picked 跳过自己的随机），再从 .home-hero__media
+	     的 computed background-image 里取真实图源预载（这样窄屏换竖图
+	     仍由 CSS 决定），预载完成加 is-loaded 触发首图缩放淡入。 -->
+	{
+		heroImage && (heroImages.length > 1 || imageProgressive) && (
+			<script is:inline>
+				(function () {
+					var hero =
+						(document.currentScript &&
+							document.currentScript.closest("[data-paper-hero]")) ||
+						document.querySelector("[data-paper-hero]");
+					if (!hero) return;
+
+					var raw = hero.getAttribute("data-hero-images");
+					if (raw) {
+						try {
+							var list = JSON.parse(raw).filter(function (src) {
+								return typeof src === "string" && src;
+							});
+							if (list.length > 1) {
+								var pick = list[Math.floor(Math.random() * list.length)];
+								hero.style.setProperty(
+									"--hero-bg-image",
+									'url("' + pick.replace(/"/g, '\\"') + '")',
+								);
+								hero.setAttribute("data-hero-image-picked", "1");
+							}
+						} catch (e) {}
+					}
+
+					if (!hero.classList.contains("home-hero--progressive")) return;
+					var media = hero.querySelector(".home-hero__media");
+					if (!media) return;
+					var lqip = hero.querySelector(".hero-lqip");
+					var match = /url\(["']?([^"')]+)["']?\)/.exec(
+						getComputedStyle(media).backgroundImage || "",
+					);
+					if (!match) return;
+
+					var dropPlaceholder = function () {
+						if (!lqip) return;
+						lqip.classList.add("is-done");
+						setTimeout(function () {
+							lqip.hidden = true;
+						}, 700);
+					};
+
+					var img = new Image();
+					img.onload = function () {
+						if (hero.classList.contains("is-loading")) {
+							hero.classList.remove("is-loading");
+							hero.classList.add("is-loaded");
+							setTimeout(dropPlaceholder, 2300);
+						} else {
+							dropPlaceholder();
+						}
+					};
+					img.onerror = function () {
+						hero.classList.remove("is-loading");
+						dropPlaceholder();
+					};
+
+					if (lqip) lqip.hidden = false;
+					hero.classList.add("is-loading");
+					img.src = match[1];
+					// 兜底：8s 还没完成就不再挡住照片（避免永久空白）
+					setTimeout(function () {
+						hero.classList.remove("is-loading");
+					}, 8000);
+				})();
+			</script>
+		)
+	}
+
+	<!-- 颗粒层 -->
+	<div class="home-hero__grain" aria-hidden="true"></div>
+
+	<!-- 右上工具：shuffle + 主题切换 -->
+	<div class="home-hero__tools" aria-label="首屏工具">
+		{
+			stickersDraggable && (
+				<button
+					class="icon-button home-hero__tool js-hero-shuffle"
+					type="button"
+					aria-label="打乱贴纸位置"
+					title="打乱贴纸位置"
+				>
+					<Icon name="lucide:shuffle" width={18} height={18} is:inline />
+				</button>
+			)
+		}
+		<button
+			class="theme-toggle home-hero__tool js-theme-toggle"
+			type="button"
+			aria-label="切换颜色模式"
+			title="切换颜色模式"
+		>
+			<span class="theme-icon theme-icon--sun"
+				><Icon name="lucide:sun" width={18} height={18} is:inline /></span
+			>
+			<span class="theme-icon theme-icon--moon"
+				><Icon name="lucide:moon" width={18} height={18} is:inline /></span
+			>
+		</button>
+	</div>
+
+	<!-- 贴纸层 -->
+	<div
+		class="home-hero__stickers"
+		aria-hidden={hasLinkedCustomStickers ? undefined : "true"}
+	>
+		<button
+			type="button"
+			class="hero-sticker hero-sticker--note"
+			data-hero-sticker="builtin-note"
+			aria-hidden="true"
+			tabindex="-1"
+		>
+			<span>{noteText}</span>
+		</button>
+		{
+			customStickerItems.map((item, index) =>
+				item.link ? (
+					<a
+						class={`hero-sticker hero-sticker--custom hero-sticker--custom-${index}`}
+						href={item.link}
+						data-hero-sticker={`custom-${index}`}
+						aria-label={item.alt || "图片贴纸"}
+						title={item.alt || "图片贴纸"}
+						target={item.link.startsWith("http") ? "_blank" : undefined}
+						rel={item.link.startsWith("http")
+							? "noopener noreferrer"
+							: undefined}
+						style={item.size ? `--sticker-size: ${item.size}px;` : undefined}
+					>
+						<img
+							src={item.image}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							draggable="false"
+							referrerpolicy="no-referrer"
+							aria-hidden="true"
+						/>
+					</a>
+				) : (
+					<button
+						type="button"
+						class={`hero-sticker hero-sticker--custom hero-sticker--custom-${index}`}
+						data-hero-sticker={`custom-${index}`}
+						aria-hidden="true"
+						tabindex="-1"
+						style={item.size ? `--sticker-size: ${item.size}px;` : undefined}
+					>
+						<img
+							src={item.image}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							draggable="false"
+							referrerpolicy="no-referrer"
+						/>
+					</button>
+				),
+			)
+		}
+	</div>
+
+	<!-- 资料卡 -->
+	<div class="home-hero__content">
+		<div class="home-hero__profile">
+			{
+				heroAvatar && (
+					<div class="avatar avatar--image home-hero__avatar">
+						<img
+							src={heroAvatar}
+							alt={heroTitle}
+							loading="eager"
+							referrerpolicy="no-referrer"
+						/>
+					</div>
+				)
+			}
+			<p class="home-hero__eyebrow">
+				<span class="green-dot"></span>{heroSubtitle}
+			</p>
+			<h1>{heroTitle}</h1>
+			<p
+				class="home-hero__bio"
+				data-typed={typedEnabled ? "" : undefined}
+				data-typed-lines={typedEnabled ? JSON.stringify(typedLines) : undefined}
+				data-typed-speed={typedEnabled ? typedSpeed : undefined}
+				data-typed-loop={typedEnabled ? (typedLoop ? "1" : "0") : undefined}
+			>
+				{
+					typedEnabled ? (
+						<span class="typed-stack">
+							<span class="typed-stack__live">
+								<span class="home-hero__typed" data-typed-text />
+							</span>
+							{/* 照搬原版 reserve：每行再摆一份不可见副本（末尾 "|" 顶替光标），
+							    格子始终等于最长那行 —— 逐字打出时容器不会被撑开，
+							    首屏高度与换行位置都不会跳动。 */}
+							{typedLines.map((line) => (
+								<span class="typed-stack__ghost" aria-hidden="true">
+									{line}|
+								</span>
+							))}
+						</span>
+					) : (
+						<span data-typed-text>{typedFallback}</span>
+					)
+				}
+			</p>
+
+			{/* 首屏个签下方快捷链接行（文字链接，区别于右下角社交书签图标条）
+			    · 结构照搬原版：.home-hero__nav > a.home-hero__nav-link > span
+			    · 原版此处是「有 nav 就渲染 nav，没有才渲染波浪分隔线」的二选一；
+			      两者同时渲染会使链接行下面多出一条波浪线（2026-10-05 实拍修正） */}
+			{
+				links.length > 0 ? (
+					<nav class="home-hero__nav" aria-label="快捷链接">
+						{links.map((l) => (
+							<a
+								class="home-hero__nav-link"
+								href={l.url}
+								title={l.name}
+								aria-label={l.name}
+								target={l.url.startsWith("http") ? "_blank" : undefined}
+								rel={l.url.startsWith("http") ? "noopener noreferrer" : undefined}
+								data-visit-confirm={l.confirm ? "1" : undefined}
+							>
+								<span>{l.name}</span>
+							</a>
+						))}
+					</nav>
+				) : (
+					<div class="home-hero__divider" aria-hidden="true">
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							width="56"
+							height="12"
+							viewBox="0 0 56 12"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path
+								d="M3 6c3.5-3.5 6.5-3.5 10 0s6.5 3.5 10 0 6.5-3.5 10 0 6.5 3.5 10 0 6.5-3.5 10 0"
+							></path>
+						</svg>
+					</div>
+				)
+			}
+
+			<!-- 社交书签（原版把它挂在资料卡下沿，做成书签条） -->
+			<div class="socials home-hero__links" aria-label="社交链接">
+				{
+					socials.map((link) => (
+						<a
+							href={link.url}
+							target={link.url.startsWith("http") ? "_blank" : undefined}
+							rel={link.url.startsWith("http")
+								? "noopener noreferrer"
+								: undefined}
+							aria-label={link.name}
+							data-tooltip={link.name}
+						>
+							<SocialIcon name={link.icon} />
+						</a>
+					))
+				}
+			</div>
+		</div>
+	</div>
+
+	<!-- 下拉纸签 CTA（照搬 FlatPaper：CSS 纸卡 + 9 组内联 SVG 贴纸）
+	     data-no-swup：本站是 Astro+Swup，Swup 会在 document 级接管同页锚点点击并
+	     自行 replaceState 把 #paper-home-content 写进地址栏；参考站是纯 Hexo 无 Swup，
+	     preventDefault 就够了。这里显式让 Swup 跳过该链接（配合 JS 里的
+	     stopPropagation 双保险），做到与参考站一致：滚动生效但网址不变。 -->
+	{
+		ctaImage ? (
+			<a
+				class="home-hero__arrow home-hero__arrow--bg-image"
+				href={`#${ctaTarget}`}
+				data-hero-scroll
+				data-no-swup
+				aria-label={ctaText}
+				title={ctaText}
+				style={ctaImageStyle}
+			>
+				<span class="home-hero__arrow-text">{ctaText}</span>
+			</a>
+		) : (
+			<>
+				<a
+					class="home-hero__arrow home-hero__arrow--paper"
+					href={`#${ctaTarget}`}
+					data-hero-scroll
+					data-no-swup
+					data-cta-preset={ctaPreset}
+					aria-label={ctaText}
+					title={ctaText}
+				>
+					<span class="home-hero__arrow-sticker" aria-hidden="true" />
+					<span class="home-hero__arrow-text">{ctaText}</span>
+					<Icon
+						name="lucide:chevron-down"
+						class="home-hero__arrow-icon"
+						aria-hidden="true"
+					/>
+				</a>
+				{ctaUsesRandom && (
+					<script is:inline>
+						(function () {
+							var el =
+								document.currentScript &&
+								document.currentScript.previousElementSibling;
+							if (el)
+								el.setAttribute(
+									"data-cta-preset",
+									"0" + (1 + Math.floor(Math.random() * 9)),
+								);
+						})();
+					</script>
+				)}
+			</>
+		)
+	}
+</section>

@@ -1,0 +1,435 @@
+/* ============================================================
+   FlatPaper 自有页面壳层（r16 · 差距 #1：friends/guestbook/404 套壳）
+   移植基础：flatpaper _page/article.styl（article-paper / article-header 段）
+            + _page/not-found.styl（全段）
+            + _components/friends.styl（壳段 + friend-card 观感）
+   覆盖页面：src/pages/friends.astro / guestbook.astro / 404.astro
+   机制说明：
+   - .article-paper 一律与 .card-base 双挂 → 纸面铺层由 card-base::after
+     （paper-theme.css 全站撕纸边机制）承担，本文件只管结构与内边距
+   - .article-tape-wrap 是胶带定位上下文；.tape/.tape--top-right 在 paper-theme.css
+   - .label-pill 基础样式在 paper-featured.css
+   - 响应式：paper-responsive.css 已有 .article-paper 移动端覆盖（960px 断点），
+     本文件末尾重申同值规则，防打包顺序导致覆盖失效
+   ============================================================ */
+
+:root {
+	/* 演示站 --color-accent-strong 令牌（主题感知，明暗自动切换） */
+	--fp-page-accent-strong: var(--color-accent-strong);
+}
+
+:root.dark {
+	--fp-page-accent-strong: var(--color-accent-strong);
+}
+
+/* ---------- 胶带定位上下文（照搬 article.styl .article-tape-wrap） ---------- */
+.article-tape-wrap {
+	position: relative;
+	min-width: 0;
+}
+
+/* ---------- 卡片本体（照搬 .article-paper；纸面来自 card-base::after） ---------- */
+.article-paper {
+	--article-top-img-pad-top: 44px;
+	--article-top-img-pad-x: 64px;
+	padding: 44px 64px 0;
+	min-width: 0;
+	border-radius: 4px;
+	overflow-x: clip;
+}
+
+/* ---------- 页面头（照搬 .article-header） ---------- */
+.article-header {
+	position: relative;
+	padding-bottom: 18px;
+	border-bottom: 1px dashed var(--paper-line);
+}
+
+.article-header .label-pill {
+	margin-bottom: 14px;
+}
+
+.article-header h1 {
+	margin: 4px 0 0;
+	font-size: 28px;
+	font-weight: 800;
+	line-height: 1.4;
+	letter-spacing: 0;
+}
+
+/* ---------- friends（照搬 friends.styl 壳段） ---------- */
+.friends-page {
+	padding-bottom: 32px;
+}
+
+.friends-subtitle {
+	margin: 8px 0 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+/* friend-card 观感对齐 flatpaper（dashed 边框 + 常态纸底 + 上浮） */
+.friends-page .friend-card {
+	border-style: dashed;
+	border-color: var(--paper-dash);
+	background: var(--card-bg);
+	transition:
+		transform 0.22s ease,
+		border-color 0.22s ease,
+		box-shadow 0.22s ease;
+}
+
+.friends-page .friend-card:hover {
+	transform: translateY(-3px);
+	border-color: var(--fp-accent);
+	box-shadow: var(--small-shadow);
+}
+
+/* ---------- guestbook 壳（header 由 article-header 提供；墙样式在
+   public/paper-guestbook-wall.css，数据侧归另一会话，此处不越界） ---------- */
+.article-paper.guestbook-page .article-header {
+	margin-bottom: 6px;
+}
+
+/* ---------- 404（照搬 not-found.styl 全段） ---------- */
+.not-found-paper {
+	padding-bottom: 44px;
+	text-align: center;
+}
+
+.not-found-header {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	padding-bottom: 24px;
+}
+
+.not-found-code {
+	margin: 6px 0 0;
+	color: var(--fp-page-accent-strong);
+	font-size: 72px;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0;
+}
+
+.not-found-lead {
+	max-width: 520px;
+	margin: 12px auto 0;
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.8;
+}
+
+.not-found-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px;
+	margin-top: 18px;
+}
+
+.not-found-action {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-width: 128px;
+	padding: 8px 18px;
+	border: 0;
+	color: var(--ink-soft);
+	background: transparent;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+	transition:
+		color 0.2s ease,
+		transform 0.2s ease;
+	z-index: 1;
+}
+
+/* 纸片按钮：::before 铺纸 + 撕边滤镜（照搬 .not-found-action::before） */
+.not-found-action::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: var(--paper-warm);
+	z-index: -1;
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1px var(--paper-dash);
+	filter: url(#paper-edge) drop-shadow(var(--paper-shadow));
+	transition:
+		background 0.2s ease,
+		box-shadow 0.2s ease;
+}
+
+:root.dark .not-found-action::before {
+	box-shadow: none;
+}
+
+.not-found-action:hover {
+	color: var(--fp-page-accent-strong);
+	transform: translateY(-1px);
+}
+
+.not-found-action:hover::before {
+	background: var(--fp-accent-soft);
+	box-shadow: inset 0 0 0 1px var(--fp-accent);
+}
+
+/* ---------- 响应式（与 paper-responsive.css 960px 断点同值重申，防顺序漂移） ---------- */
+@media (max-width: 960px) {
+	.article-paper {
+		padding: 28px 26px 0;
+	}
+
+	.article-header h1 {
+		font-size: 24px;
+	}
+
+	.not-found-code {
+		font-size: 56px;
+	}
+}
+
+/* ============================================================
+   顶图壳层（article-paper--with-top-img / article-top-img）
+   由 paper-friends.css 迁入：friends / circle / guestbook / about /
+   albums / anime / footprint / notebooks / projects 共用同一套
+   顶图出血 + 标题上移压图规则。960px / 600px 基础断点覆盖在
+   paper-responsive.css，本文件补齐 scene 变体与 page-subtitle。
+   ============================================================ */
+.article-paper--with-top-img {
+	--article-top-img-overlap: 208px;
+	--article-top-img-header-height: 148px;
+	overflow-x: clip;
+}
+
+.article-paper--page-top-img {
+	--article-top-img-overlap: 126px;
+	--article-top-img-header-height: 108px;
+}
+
+.article-top-img {
+	position: relative;
+	width: calc(100% + var(--article-top-img-pad-x) + var(--article-top-img-pad-x));
+	max-width: none;
+	height: clamp(220px, 31vw, 360px);
+	margin: calc(-1 * var(--article-top-img-pad-top)) 0 0 calc(-1 * var(--article-top-img-pad-x));
+	overflow: hidden;
+	border-radius: 4px 4px 0 0;
+	background: var(--paper-warm);
+}
+
+.article-top-img--page {
+	aspect-ratio: 4 / 1;
+	height: auto;
+	min-height: 148px;
+	max-height: 260px;
+}
+
+.article-top-img::before,
+.article-top-img::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.article-top-img::before {
+	z-index: 1;
+	background:
+		linear-gradient(to bottom, rgba(255, 253, 246, 0.04) 0%, rgba(255, 253, 246, 0.18) 30%, rgba(255, 253, 246, 0.66) 56%, var(--paper) 76%, var(--paper) 100%),
+		radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.18), transparent 32%);
+}
+
+.article-top-img::after {
+	z-index: 2;
+	background: linear-gradient(to bottom, transparent 0%, transparent 24%, var(--paper) 56%);
+	opacity: 0.96;
+	transform: translateY(22%);
+}
+
+.article-top-img img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
+	filter: saturate(0.94) contrast(0.98);
+	user-select: none;
+	pointer-events: none;
+	-webkit-user-drag: none;
+	-webkit-mask-image: linear-gradient(to bottom, #fff 0%, #fff 34%, rgba(255, 255, 255, 0.5) 56%, rgba(255, 255, 255, 0.14) 70%, transparent 80%);
+	mask-image: linear-gradient(to bottom, #fff 0%, #fff 34%, rgba(255, 255, 255, 0.5) 56%, rgba(255, 255, 255, 0.14) 70%, transparent 80%);
+}
+
+:root.dark .article-top-img::before {
+	background:
+		linear-gradient(to bottom, rgba(29, 32, 39, 0.08) 0%, rgba(29, 32, 39, 0.15) 16%, rgba(29, 32, 39, 0.28) 32%, rgba(29, 32, 39, 0.46) 48%, rgba(29, 32, 39, 0.64) 62%, rgba(29, 32, 39, 0.8) 74%, rgba(29, 32, 39, 0.92) 84%, var(--paper) 96%, var(--paper) 100%),
+		radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.08), transparent 32%);
+}
+
+:root.dark .article-top-img::after {
+	background: linear-gradient(to bottom, transparent 0%, rgba(29, 32, 39, 0.08) 20%, rgba(29, 32, 39, 0.2) 36%, rgba(29, 32, 39, 0.38) 52%, rgba(29, 32, 39, 0.62) 68%, rgba(29, 32, 39, 0.86) 82%, var(--paper) 94%);
+	opacity: 0.94;
+}
+
+.article-paper--with-top-img .article-header {
+	z-index: 3;
+	margin-top: calc(-1 * var(--article-top-img-overlap));
+	min-height: var(--article-top-img-header-height);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	color: var(--ink);
+	border-bottom-color: color-mix(in srgb, var(--line) 68%, transparent);
+	text-shadow: 0 1px 14px var(--paper);
+}
+
+.article-paper--with-top-img .article-header h1 {
+	color: var(--ink);
+}
+
+/* ---------- 页面副标题（照搬线上 .article-paper .page-subtitle） ---------- */
+.article-paper .page-subtitle {
+	margin: 8px 0 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+/* ============================================================
+   scene 顶图变体（照搬线上 .article-paper--scene-top-img 全段）
+   仅 about 页使用：更扁的 5/1 比例 + 更小的上移量 + 不同的
+   mask/渐变，让标题从图下方“场景图”自然压出。
+   ============================================================ */
+.article-paper--with-top-img.article-paper--scene-top-img {
+	--article-top-img-overlap: 77px;
+}
+
+.article-paper--with-top-img.article-paper--scene-top-img .article-header {
+	justify-content: flex-start;
+}
+
+.article-paper--scene-top-img .article-top-img--page {
+	aspect-ratio: 5 / 1;
+	min-height: 150px;
+	max-height: 240px;
+}
+
+.article-paper--scene-top-img .article-top-img img {
+	-webkit-mask-image: linear-gradient(to bottom, #fff 0%, #fff 42%, rgba(255, 255, 255, 0.5) 70%, rgba(255, 255, 255, 0.14) 87%, transparent 100%);
+	mask-image: linear-gradient(to bottom, #fff 0%, #fff 42%, rgba(255, 255, 255, 0.5) 70%, rgba(255, 255, 255, 0.14) 87%, transparent 100%);
+}
+
+.article-paper--scene-top-img .article-top-img::before {
+	background:
+		linear-gradient(to bottom, rgba(255, 253, 246, 0.04) 0%, rgba(255, 253, 246, 0.18) 37%, rgba(255, 253, 246, 0.66) 70%, var(--paper) 95%, var(--paper) 100%),
+		radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.18), transparent 32%);
+}
+
+.article-paper--scene-top-img .article-top-img::after {
+	background: linear-gradient(to bottom, transparent 0%, transparent 57%, var(--paper) 97%, var(--paper) 100%);
+	opacity: 0.96;
+	transform: none;
+}
+
+:root.dark .article-paper--scene-top-img .article-top-img::before {
+	background:
+		linear-gradient(to bottom, rgba(29, 32, 39, 0.08) 0%, rgba(29, 32, 39, 0.15) 20%, rgba(29, 32, 39, 0.28) 40%, rgba(29, 32, 39, 0.46) 60%, rgba(29, 32, 39, 0.64) 77%, rgba(29, 32, 39, 0.8) 92%, rgba(29, 32, 39, 0.92) 97%, var(--paper) 100%),
+		radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.08), transparent 32%);
+}
+
+:root.dark .article-paper--scene-top-img .article-top-img::after {
+	background: linear-gradient(to bottom, transparent 0%, rgba(29, 32, 39, 0.08) 25%, rgba(29, 32, 39, 0.2) 45%, rgba(29, 32, 39, 0.38) 65%, rgba(29, 32, 39, 0.62) 85%, rgba(29, 32, 39, 0.86) 96%, var(--paper) 100%);
+	opacity: 0.94;
+	transform: none;
+}
+
+@media (max-width: 960px) {
+	.article-paper--with-top-img.article-paper--scene-top-img {
+		--article-top-img-overlap: 150px;
+	}
+
+	.article-paper--scene-top-img .article-top-img--page {
+		aspect-ratio: 5 / 2;
+		min-height: 130px;
+		max-height: 240px;
+	}
+
+	.article-paper--scene-top-img .article-top-img img {
+		-webkit-mask-image: linear-gradient(to bottom, #fff 0%, #fff 21%, rgba(255, 255, 255, 0.5) 35%, rgba(255, 255, 255, 0.14) 44%, transparent 50%);
+		mask-image: linear-gradient(to bottom, #fff 0%, #fff 21%, rgba(255, 255, 255, 0.5) 35%, rgba(255, 255, 255, 0.14) 44%, transparent 50%);
+	}
+
+	.article-paper--scene-top-img .article-top-img::before {
+		background:
+			linear-gradient(to bottom, rgba(255, 253, 246, 0.04) 0%, rgba(255, 253, 246, 0.18) 19%, rgba(255, 253, 246, 0.66) 35%, var(--paper) 47.5%, var(--paper) 100%),
+			radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.18), transparent 32%);
+	}
+
+	.article-paper--scene-top-img .article-top-img::after {
+		background: linear-gradient(to bottom, transparent 0%, transparent 29%, var(--paper) 49%, var(--paper) 100%);
+		opacity: 0.96;
+		transform: none;
+	}
+
+	:root.dark .article-paper--scene-top-img .article-top-img::before {
+		background:
+			linear-gradient(to bottom, rgba(29, 32, 39, 0.08) 0%, rgba(29, 32, 39, 0.15) 10%, rgba(29, 32, 39, 0.28) 20%, rgba(29, 32, 39, 0.46) 30%, rgba(29, 32, 39, 0.64) 39%, rgba(29, 32, 39, 0.8) 46%, rgba(29, 32, 39, 0.92) 53%, var(--paper) 60%, var(--paper) 100%),
+			radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.08), transparent 32%);
+	}
+
+	:root.dark .article-paper--scene-top-img .article-top-img::after {
+		background: linear-gradient(to bottom, transparent 0%, rgba(29, 32, 39, 0.08) 12%, rgba(29, 32, 39, 0.2) 22%, rgba(29, 32, 39, 0.38) 32%, rgba(29, 32, 39, 0.62) 42%, rgba(29, 32, 39, 0.86) 51%, var(--paper) 59%);
+		opacity: 0.94;
+		transform: none;
+	}
+}
+
+@media (max-width: 600px) {
+	.article-paper--with-top-img.article-paper--scene-top-img {
+		--article-top-img-overlap: 138px;
+	}
+
+	.article-paper--scene-top-img .article-top-img--page {
+		aspect-ratio: 2 / 1;
+		min-height: 110px;
+		max-height: 200px;
+	}
+
+	.article-paper--scene-top-img .article-top-img img {
+		-webkit-mask-image: linear-gradient(to bottom, #fff 0%, #fff 27%, rgba(255, 255, 255, 0.5) 45%, rgba(255, 255, 255, 0.14) 57%, transparent 65%);
+		mask-image: linear-gradient(to bottom, #fff 0%, #fff 27%, rgba(255, 255, 255, 0.5) 45%, rgba(255, 255, 255, 0.14) 57%, transparent 65%);
+	}
+
+	.article-paper--scene-top-img .article-top-img::before {
+		background:
+			linear-gradient(to bottom, rgba(255, 253, 246, 0.04) 0%, rgba(255, 253, 246, 0.18) 24%, rgba(255, 253, 246, 0.66) 45%, var(--paper) 62%, var(--paper) 100%),
+			radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.18), transparent 32%);
+	}
+
+	.article-paper--scene-top-img .article-top-img::after {
+		background: linear-gradient(to bottom, transparent 0%, transparent 37%, var(--paper) 63%, var(--paper) 100%);
+		opacity: 0.96;
+		transform: none;
+	}
+
+	:root.dark .article-paper--scene-top-img .article-top-img::before {
+		background:
+			linear-gradient(to bottom, rgba(29, 32, 39, 0.08) 0%, rgba(29, 32, 39, 0.15) 13%, rgba(29, 32, 39, 0.28) 26%, rgba(29, 32, 39, 0.46) 39%, rgba(29, 32, 39, 0.64) 50%, rgba(29, 32, 39, 0.8) 60%, rgba(29, 32, 39, 0.92) 68%, var(--paper) 78%, var(--paper) 100%),
+			radial-gradient(circle at 16% 18%, rgba(255, 255, 255, 0.08), transparent 32%);
+	}
+
+	:root.dark .article-paper--scene-top-img .article-top-img::after {
+		background: linear-gradient(to bottom, transparent 0%, rgba(29, 32, 39, 0.08) 16%, rgba(29, 32, 39, 0.2) 29%, rgba(29, 32, 39, 0.38) 42%, rgba(29, 32, 39, 0.62) 55%, rgba(29, 32, 39, 0.86) 66%, var(--paper) 76%);
+		opacity: 0.94;
+		transform: none;
+	}
+}

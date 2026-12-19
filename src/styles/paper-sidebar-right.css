@@ -1,0 +1,948 @@
+/* ============================================================================
+ *  手账右侧栏 —— 个人名片 / 分类 / 标签
+ *  直接移植 flatpaper 源码（保持原样，仅做两处必要改写）：
+ *    source/css/_partials/_components/profile.styl            (328 行)
+ *    source/css/_partials/_components/categories-sidebar.styl (78 行)
+ *    source/css/_partials/_components/tags.styl               (152 行)
+ *    source/css/_partials/_layout/shell.styl 的 .side-card 段
+ *
+ *  仅两处改写：
+ *    1. .dark-mode            → :root.dark   （本博客的暗色类名）
+ *    2. --color-accent*       → --primary / var(--color-accent-strong) 等
+ *       （本博客用 --hue 驱动强调色，语义一一对应）
+ *  其余选择器、数值、动画、断点全部保持原样。
+ * ========================================================================= */
+
+/* ==========================================================================
+ * 〇、纸片壳层布局（照搬 shell.styl 第 1-63 行）
+ *     这是侧栏卡片「间隔」的来源：
+ *       .paper-shell    grid 三栏 280px / 1fr / 280px，gap 28px，margin-top 28px
+ *       .paper-sidebar  grid，gap 22px        ← 侧栏卡片间距
+ *       .paper-main     grid，gap 24px        ← 主栏块间距
+ *     文章页用 .paper-shell--article 砍掉第三栏（照着 FlatPaper 的两栏规则）。
+ * ========================================================================== */
+/* 页面级容器：与导航栏用同一宽度规格
+   照搬 FlatPaper 的 min(94vw, 1300px)。这里用 100% 而非 vw：
+   本站 html 有 scrollbar-gutter: stable（占 15px），vw 含滚动条宽度会导致
+   整体偏移约 7px；用百分比基于内容盒宽度计算，才能真正居中。 */
+.paper-shell-container {
+	width: min(94%, var(--page-width));
+	margin-inline: auto;
+}
+
+.paper-shell {
+	display: grid;
+	grid-template-columns: 280px minmax(0, 1fr) 280px;
+	gap: 28px;
+	margin-top: 28px;
+	align-items: start;
+}
+
+/* 文章页 / 独立页：两栏，去掉视觉右栏（sidebar-left）
+   —— 与 FlatPaper 官方架构说明一致：
+   「文章页/独立页为两栏布局，会去掉 sidebar-left」 */
+.paper-shell--article {
+	grid-template-columns: 280px minmax(0, 1fr);
+	align-items: stretch;
+}
+
+/* 文章页：侧栏格子撑满，让 sticky TOC 能钉到正文结尾 */
+.paper-shell--article .paper-sidebar {
+	align-content: start;
+	height: 100%;
+}
+
+.paper-main {
+	min-width: 0;
+	display: grid;
+	gap: 24px;
+}
+
+/* ⚠️ 侧栏卡片间距（FlatPaper 的 gap: 22px）—— 之前漏搬导致卡片贴在一起 */
+/* ⚠️ 2026-10-06 修复「右栏卡片右端溢出栏位 19px」：
+   .paper-sidebar 是 display:grid，但**从未声明 grid-template-columns**。
+   CSS Grid 规范：未声明的轨道落在「隐式网格」里，隐式列尺寸由
+   grid-auto-columns 决定，其初值是 `auto` —— 即「按内容 max-content 收缩/撑开」，
+   完全无视容器 280px 的可用宽度。
+   CDP 实测（首页右栏 .paper-sidebar--left）：
+     栏位宽 280px，但 getComputedStyle 的 grid-template-columns = 299.156px，
+     .welcome-card rectWidth = 299.16、rectRight = 1361.7
+     （导航栏右缘 / .paper-shell 右缘 = 1342.5）→ 卡片右端溢出 19.2px。
+   这就是「右栏右端与导航栏对不齐」的真正原因：即使 --page-width 已定义、
+   外层容器已对齐，卡片自身仍被隐式 auto 列撑出栏位。
+   修法：显式声明 minmax(0, 1fr) —— 唯一列严格占满栏位且允许内容收缩
+   （min 为 0 才能压住内部长 URL / 长标题的 min-content）。 */
+.paper-sidebar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 22px;
+}
+
+/* ⚠️ 侧栏「组件之间」必须等距（2026-10-01 需求：保持等距）
+   SidebarColumn 内部是 Mizuki 原生的 .sidebar-column-root > div.flex.flex-col.gap-4
+   —— Tailwind 的 gap-4(16px) + mb-4(16px) 会让 widget 列与外层卡片(paper-sidebar
+   的 22px)不等距，出现「22 / 16 / 16」混排的呼吸差。
+   这里统一压成与 FlatPaper 一致的 22px，并把多余的 mb-4 归零。 */
+.sidebar-column-root > div,
+.sidebar-column-root .sidebar-content,
+.sidebar-column-root > div > div {
+	gap: 22px !important;
+	margin-bottom: 0 !important;
+}
+
+/* ⚠️ 普通流组 ↔ 吸顶组之间必须恢复 22px（2026-10-01 需求：文章页
+   个人名片与目录卡重叠）—— 上面那条把顶层两个组的 mb-4 一并归零，
+   在文章页 SidebarColumn 顶层（名片组 → 目录/最新组）之间没有任何
+   间隔，目录卡胶带(top:-10px)直接压在名片的社交按钮上（CDP 实测
+   两组边界 gap=0；参考站 = 22px）。
+   只给「有内容的吸顶组」补 22px 顶距：空组（:has 不命中）不占位，
+   首页/内页原有等距排版不受影响。 */
+.sidebar-column-root > .sidebar-sticky-column:has(> .sidebar-content) {
+	margin-top: 22px;
+}
+
+/* ⚠️ 普通流组为空时吸顶组顶距归零（2026-10-02 需求：侧栏组件间隔统一）
+   上一条规则本意是修文章页左栏「名片组 ↔ 目录/最新组」的间距，但首页/列表页
+   右栏（音乐组件所在的 SidebarColumn）普通流组是空的（music-sidebar 的
+   position=sticky）——空组高度为 0，这 22px 变成凭空多出的间距：
+   随机文章 ↔ 音乐播放器实测 44px（22 网格 gap + 22 吸顶组 margin），
+   是其它卡间距的一倍。
+   现在：普通流组有子元素（:has(> div)）时保留 22px；空组时归零，
+   所有卡间隔统一为 .paper-sidebar 网格的 22px。
+   （特异性 (0,3,1) > 上一条 (0,3,0)，无需 !important。） */
+.sidebar-column-root
+	> div:first-child:not(:has(> div))
+	~ .sidebar-sticky-column {
+	margin-top: 0;
+}
+
+/* ⚠️ 吸顶组必须钉在导航栏下方而不是钻进去（2026-10-01 需求：阅读文章
+   上滑时目录卡吸附在导航栏下并留间距）。
+   内页导航栏是 fixed（top:16px + 高 72px → 底缘 88px），而吸顶组用
+   Tailwind 的 sticky top-4(16px) → 滚动后整组滑进导航栏背后（CDP 实测
+   scrollY=600 时组顶 y=16）。
+   参考站 .post-sticky-stack { top: 110px } = 导航底 88 + 22 间距，照搬。
+   仅 ≥1024px（侧栏成为真正的侧栏）生效；窄屏维持 Tailwind top-4。 */
+@media (min-width: 1024px) {
+	.sidebar-column-root > .sidebar-sticky-column {
+		top: 110px;
+	}
+}
+
+/* 文章页吸顶组（对齐参考站 .post-sticky-stack 整组行为）：
+   限高 + 目录卡内部滚动。toc-card 允许收缩（min-height:0），内容层
+   .fp-toc-content 接管剩余高度并自身滚动（overflow-y:auto 已有），
+   「最新文章」卡不参与收缩。 */
+body:has(#page-overlay-data[data-is-post="true"]) .sidebar-column-root > .sidebar-sticky-column {
+	z-index: 2;
+	max-height: calc(100dvh - 130px);
+}
+
+/* 收缩链路：吸顶组(flex col, max-height) → .sidebar-content → 卡片，
+   中间层必须 min-height:0 才能把限高传导到目录卡 */
+body:has(#page-overlay-data[data-is-post="true"]) .sidebar-column-root .sidebar-sticky-column > .sidebar-content {
+	min-height: 0;
+}
+
+body:has(#page-overlay-data[data-is-post="true"]) .sidebar-column-root .toc-card {
+	display: flex;
+	flex-direction: column;
+	overflow: visible;
+	min-height: 0;
+}
+
+body:has(#page-overlay-data[data-is-post="true"]) .toc-card .fp-toc-content {
+	flex: 1;
+	min-height: 0;
+	max-height: none;
+}
+
+/* 目录卡以外的吸顶组件（最新文章 latest-posts-card 等）不参与收缩，
+   超出部分由目录内滚消化 */
+body:has(#page-overlay-data[data-is-post="true"]) .sidebar-column-root .sidebar-content > .side-card:not(.toc-card) {
+	flex-shrink: 0;
+}
+
+/* 文章页侧栏：TOC 与文章相关卡片成组吸顶 */
+.paper-shell--article .paper-sidebar .post-sticky-stack {
+	position: sticky;
+	top: 110px;
+	z-index: 2;
+	max-height: calc(100dvh - 130px);
+	display: grid;
+	gap: 22px;
+	align-self: start;
+}
+
+.paper-shell--article .paper-sidebar .toc-card {
+	display: flex;
+	flex-direction: column;
+	overflow: visible;
+}
+
+.paper-shell--article .paper-sidebar .toc-card__head {
+	flex-shrink: 0;
+}
+
+.paper-shell--article .paper-sidebar .toc-content {
+	flex: 1;
+	min-height: 0;
+	max-height: none;
+}
+
+/* 窄屏：三栏降为单栏，与 FlatPaper responsive 行为一致 */
+@media (max-width: 960px) {
+	.paper-shell,
+	.paper-shell--article {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 22px;
+	}
+}
+
+/* ==========================================================================
+ * 一、.side-card 基座（照搬 shell.styl）
+ * ========================================================================== */
+.side-card {
+	position: relative;
+	z-index: 1;
+	padding: 20px 22px;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+	transition:
+		transform 0.22s ease,
+		translate 0.22s ease,
+		box-shadow 0.22s ease;
+}
+
+/* 铺纸层 + 撕纸边（照搬 shell.styl 的 ::before 铺纸手法） */
+.side-card::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: var(--card-bg);
+	z-index: -1;
+	border-radius: 4px;
+	filter: url(#paper-edge);
+	pointer-events: none;
+}
+
+/* 悬停上浮 + 纸影（照搬 post-card.styl / side-card.styl 的 -3px + --shadow）
+   位移走 translate（与 paper-theme.css 的 .card-base 同一套做法，见那里的注释）：
+   带 .onload-animation 的 side-card 入场动画只动 transform，用 transform 做位移
+   会被动画末帧压掉/退化成瞬跳，translate 才能保持 0.22s ease 的丝滑过渡。 */
+.side-card:hover {
+	translate: 0 -3px;
+	box-shadow: var(--shadow);
+}
+
+:root.dark .side-card:hover {
+	box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+}
+
+/* 卡片标题（照搬 .side-card h2） */
+.side-card h2 {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0 0 16px;
+	font-size: 16px;
+	font-weight: 700;
+}
+
+/* 标题图标（照搬 .side-card h2 > .lucide） */
+.side-card-icon {
+	width: 16px;
+	height: 16px;
+	color: var(--primary);
+	flex-shrink: 0;
+}
+
+:root.dark .side-card-icon {
+	color: var(--color-accent);
+}
+
+/* ⚠️ welcome-card 不挂胶带（2026-10-01 需求：删去多余胶带）
+   参考站 flatpaper 的 .welcome-card 没有 ::before 胶带 —— 它的纸层在 ::after，
+   ::before 是空白；本站把 welcome-card 也标了 .side-card，于是被
+   .side-card::before 的黄胶带规则命中，卡右上角多出一条胶带（截图实证）。
+   这里只对 welcome-card 关掉，其余 side-card（nav/profile/categories/tag/
+   recent）保持参考站的右上胶带不变。 */
+/* 注意：必须用「双类提权」而不是单类 —— welcome-card 在 DOM 上同时带 .side-card，
+   而 .side-card::before{content:""} 就在下面（同特异性、后者胜出），
+   单类 .welcome-card::before 会被它盖掉、胶带删不掉（已实证）。
+   这里 .welcome-card.side-card::before 特异性 (0,2,0) 必胜。 */
+.welcome-card.side-card::before,
+.welcome-card::before {
+	content: none !important;
+	background: none !important;
+	display: none !important;
+}
+
+/* 右上角黄胶带（照搬 tape.styl 的 .side-card::before） */
+.side-card::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	right: 18px;
+	z-index: 2;
+	width: 70px;
+	height: 20px;
+	background-color: var(--tape-yellow);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.9);
+	transform: rotate(6deg);
+	pointer-events: none;
+}
+
+/* ==========================================================================
+ * 二、个人名片（照搬 profile.styl）
+ * ========================================================================== */
+
+/* --- 左上角蓝胶带 45°（照搬 .profile-card::before） --- */
+.profile-card::before {
+	top: 6px;
+	left: -14px;
+	right: auto;
+	width: 56px;
+	height: 18px;
+	background-color: var(--tape-blue);
+	transform: rotate(-45deg);
+}
+
+.profile-card {
+	text-align: center;
+	padding: 24px 20px 22px;
+}
+
+/* --- 头像 --- */
+.avatar {
+	position: relative;
+	width: 84px;
+	height: 84px;
+	margin: 0 auto 14px;
+	border-radius: 50%;
+	background: linear-gradient(180deg, #f4f9ff 0%, #e6f4f3 100%);
+	overflow: visible;
+}
+
+/* 图片头像：虚线方框（照搬 .avatar--image） */
+.avatar--image {
+	background: var(--paper-warm, #f8f2e2);
+	border: 1px dashed var(--paper-dash, rgba(89, 62, 30, 0.24));
+	border-radius: 10px;
+	overflow: hidden;
+}
+
+.avatar--image::before,
+.avatar--image::after {
+	content: none;
+}
+
+.avatar--image img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.avatar--image.avatar--circle {
+	border-radius: 50%;
+}
+
+:root.dark .avatar {
+	background: linear-gradient(180deg, #2a3640 0%, #1f3030 100%);
+}
+
+/* --- 名字 / 身份 / 签名 --- */
+.profile-card h3 {
+	margin: 4px 0 2px;
+	font-size: 18px;
+	font-weight: 700;
+}
+
+.profile-role {
+	margin: 0 0 8px;
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.profile-card p:last-of-type {
+	margin: 0 auto 10px;
+	max-width: 220px;
+	color: var(--text-muted);
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+/* --- 站点统计三列（照搬 .site-info） --- */
+.site-info {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
+	gap: 4px;
+	margin: 0 auto 12px;
+	max-width: 220px;
+	padding: 0;
+}
+
+.site-info__item {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	padding: 2px;
+	border-radius: 6px;
+	color: inherit;
+	text-decoration: none;
+	transition: transform 0.2s ease;
+}
+
+.site-info__item strong {
+	color: var(--deep-text);
+	font-size: 17px;
+	font-weight: 800;
+	line-height: 1.2;
+}
+
+:root.dark .site-info__item strong {
+	color: var(--text-strong);
+}
+
+.site-info__item span {
+	color: var(--text-muted);
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1.2;
+}
+
+a.site-info__item:hover {
+	transform: translateY(-1px);
+}
+
+a.site-info__item:focus-visible {
+	outline: 1px dashed var(--primary);
+	outline-offset: 2px;
+	transform: translateY(-1px);
+}
+
+a.site-info__item:hover strong,
+a.site-info__item:focus-visible strong {
+	color: var(--color-accent-strong);
+}
+
+/* --- 社交虚线圆按钮（照搬 .socials a） ---
+   2026-10-01：改单行排列——去掉 216px 宽度上限并禁止换行
+   （5 个 34px 按钮 + 间距 ≈226px，名片内宽足够；换行是旧上限造成的） */
+.socials {
+	display: flex;
+	flex-wrap: nowrap;
+	justify-content: center;
+	gap: 10px 14px;
+	max-width: none;
+	margin: 0 auto;
+}
+
+/* --- 社交按钮（照搬 FlatPaper 站点实机：data-button-style="tape" 时的
+       buttons.styl 覆盖样式 —— 手绘虚线方框，非 profile.styl 默认圆） ---
+   实测 homulilly.com 计算样式：
+     w/h 34px、border 2px dashed rgb(221,208,181)、
+     radius 255px 15px 225px/15px 225px 15px 255px（handdrawn） */
+.socials a {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border: 2px dashed var(--paper-dash, rgba(89, 62, 30, 0.24));
+	border-radius: var(--radius-handdrawn, 255px 15px 225px 15px / 15px 225px 15px 255px);
+	background: transparent;
+	color: var(--text-muted);
+	transition:
+		color 0.2s ease,
+		background-color 0.2s ease,
+		border-color 0.2s ease,
+		transform 0.22s ease,
+		box-shadow 0.2s ease;
+	z-index: 1;
+}
+
+/* tape 风格静止倾角（照搬 body[data-button-style="tape"] .socials a） */
+.socials a:nth-child(odd) {
+	transform: rotate(-3deg);
+}
+
+.socials a:nth-child(even) {
+	transform: rotate(3deg);
+}
+
+.socials-icon {
+	width: 15px;
+	height: 15px;
+}
+
+/* hover：回正 + 上浮 + 微放大（与导航工具按钮同一套交互） */
+.socials a:hover {
+	color: var(--color-accent-strong);
+	border-color: var(--primary);
+	background-color: var(--color-accent-soft);
+	background-image: repeating-linear-gradient(
+		45deg,
+		rgba(255, 255, 255, 0.25) 0 2px,
+		transparent 2px 7px
+	);
+	transform: rotate(0deg) translateY(-2px) scale(1.06);
+	box-shadow: 0 4px 14px rgba(82, 64, 38, 0.08);
+}
+
+/* tooltip（照搬 .socials a[data-tooltip]） */
+.socials a[data-tooltip]::before,
+.socials a[data-tooltip]::after {
+	position: absolute;
+	left: 50%;
+	pointer-events: none;
+	opacity: 0;
+	transition:
+		opacity 0.16s ease,
+		transform 0.16s ease;
+	z-index: 5;
+}
+
+/* 2026-10-06：tooltip 气泡最宽 min(220px, 68vw)，超椭圆值在此宽度下
+   会被撑成大圆头，改为统一卡片圆角。社交图标本身（34px）仍用手绘值。 */
+.socials a[data-tooltip]::before {
+	content: attr(data-tooltip);
+	bottom: calc(100% + 9px);
+	max-width: min(220px, 68vw);
+	padding: 5px 9px;
+	border: 1px dashed var(--paper-line, rgba(89, 62, 30, 0.1));
+	border-radius: var(--radius-card, 10px);
+	background: var(--card-bg);
+	box-shadow: 0 4px 14px rgba(82, 64, 38, 0.08);
+	color: var(--deep-text);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+	transform: translateX(-50%) translateY(4px) rotate(-1deg);
+}
+
+.socials a[data-tooltip]::after {
+	content: "";
+	bottom: calc(100% + 4px);
+	width: 8px;
+	height: 8px;
+	border-right: 1px dashed var(--paper-line, rgba(89, 62, 30, 0.1));
+	border-bottom: 1px dashed var(--paper-line, rgba(89, 62, 30, 0.1));
+	background: var(--card-bg);
+	transform: translateX(-50%) translateY(4px) rotate(45deg);
+}
+
+.socials a[data-tooltip]:hover::before,
+.socials a[data-tooltip]:hover::after,
+.socials a[data-tooltip]:focus-visible::before,
+.socials a[data-tooltip]:focus-visible::after {
+	opacity: 1;
+}
+
+.socials a[data-tooltip]:hover::before,
+.socials a[data-tooltip]:focus-visible::before {
+	transform: translateX(-50%) translateY(0) rotate(-1deg);
+}
+
+.socials a[data-tooltip]:hover::after,
+.socials a[data-tooltip]:focus-visible::after {
+	transform: translateX(-50%) translateY(0) rotate(45deg);
+}
+
+/* ==========================================================================
+ * 三、分类（照搬 categories-sidebar.styl）
+ * ========================================================================== */
+
+/* 顶部居中蓝胶带（照搬 .categories-card::before） */
+.categories-card::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	left: 50%;
+	right: auto;
+	z-index: 2;
+	width: 70px;
+	height: 20px;
+	background-color: var(--tape-blue);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.9);
+	transform: translateX(-50%);
+}
+
+.categories-card a {
+	display: grid;
+	grid-template-columns: 12px 1fr auto;
+	gap: 10px;
+	align-items: center;
+	padding: 9px 0;
+	border-bottom: 1px dashed var(--paper-line, rgba(89, 62, 30, 0.1));
+	font-size: 14px;
+	text-decoration: none;
+	transition:
+		color 0.18s ease,
+		transform 0.18s ease;
+}
+
+.categories-card a:last-child {
+	border-bottom: 0;
+}
+
+.categories-card strong {
+	font-weight: 600;
+	transition: color 0.18s ease;
+}
+
+.categories-card em {
+	color: var(--text-muted);
+	font-style: normal;
+	font-size: 13px;
+}
+
+/* 四色圆点（照搬 .dot + .dot-0..3） */
+.dot {
+	width: 9px;
+	height: 9px;
+	border-radius: var(--radius-handdrawn);
+	background: var(--primary);
+	transform: rotate(-10deg);
+	transition:
+		transform 0.18s ease,
+		box-shadow 0.18s ease;
+}
+
+.dot-0 {
+	background: var(--primary);
+}
+.dot-1 {
+	background: #6fa9d9;
+}
+.dot-2 {
+	background: #ec9b5b;
+}
+.dot-3 {
+	background: #9c8feb;
+}
+
+.categories-card a:hover {
+	color: var(--color-accent-strong);
+	transform: translateX(3px);
+}
+
+.categories-card a:hover em {
+	color: var(--color-accent-strong);
+}
+
+.categories-card a:hover .dot {
+	transform: rotate(5deg) scale(1.24);
+	box-shadow: 0 0 0 4px rgba(111, 166, 124, 0.14);
+}
+
+:root.dark .categories-card a:hover {
+	color: var(--color-accent);
+}
+
+:root.dark .categories-card a:hover em {
+	color: var(--color-accent);
+}
+
+/* ==========================================================================
+ * 四、标签云（照搬 tags.styl）
+ * ========================================================================== */
+.tag-card {
+	overflow: visible;
+}
+
+.tag-card__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.tag-card__head h2 {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 700;
+}
+
+.tag-card__more {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--text-muted);
+	font-size: 12px;
+	text-decoration: none;
+	transition: color 0.15s ease;
+}
+
+.tag-card__more-icon {
+	width: 12px;
+	height: 12px;
+}
+
+.tag-card__more:hover {
+	color: var(--color-accent-strong);
+}
+
+:root.dark .tag-card__more:hover {
+	color: var(--color-accent);
+}
+
+/* 右上角粉胶带（照搬 .tag-card::before） */
+.tag-card::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	right: 18px;
+	left: auto;
+	width: 70px;
+	height: 20px;
+	background-color: var(--tape-pink);
+	background-image: var(--tape-stripes);
+	transform: rotate(6deg);
+	z-index: 2;
+}
+
+.tag-cloud {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* 纸胶带标签胶囊（照搬 .tag-chip） */
+.tag-chip {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 26px;
+	padding: 0 13px;
+	border-radius: var(--radius-handdrawn);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--ink-soft, #4a5751);
+	background-color: var(--tape-green);
+	background-image: var(--tape-stripes);
+	box-shadow: 0 2px 5px rgba(82, 64, 38, 0.08);
+	text-decoration: none;
+	transition:
+		transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+		box-shadow 0.25s ease,
+		color 0.2s ease,
+		filter 0.2s ease;
+}
+
+.tag-chip:hover {
+	transform: translateY(-3px) scale(1.03) rotate(0deg);
+	box-shadow:
+		0 10px 20px -6px rgba(82, 64, 38, 0.22),
+		0 4px 8px -2px rgba(82, 64, 38, 0.12);
+	filter: saturate(1.1);
+}
+
+.tag-chip:active {
+	transform: translateY(-1px) scale(1.01);
+	transition-duration: 0.1s;
+}
+
+:root.dark .tag-chip {
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+:root.dark .tag-chip:hover {
+	box-shadow:
+		0 10px 22px -6px rgba(0, 0, 0, 0.5),
+		0 4px 10px -2px rgba(0, 0, 0, 0.3);
+}
+
+/* 六色轮换 + 各自微倾角（照搬 .tag-chip-0..5） */
+.tag-chip-0 {
+	background-color: var(--tape-green);
+	color: #2f6649;
+	transform: rotate(-1deg);
+}
+.tag-chip-1 {
+	background-color: var(--tape-blue);
+	color: #1f4e83;
+	transform: rotate(1.2deg);
+}
+.tag-chip-2 {
+	background-color: var(--tape-yellow);
+	color: #6f4d0e;
+	transform: rotate(-0.6deg);
+}
+.tag-chip-3 {
+	background-color: var(--tape-green);
+	color: #2e5e3a;
+	transform: rotate(0.8deg);
+}
+.tag-chip-4 {
+	background-color: rgba(156, 143, 235, 0.45);
+	color: #443289;
+	transform: rotate(-1.2deg);
+}
+.tag-chip-5 {
+	background-color: var(--tape-pink);
+	color: #893f30;
+	transform: rotate(1deg);
+}
+
+:root.dark .tag-chip-0 {
+	color: #d9e8d5;
+}
+:root.dark .tag-chip-1 {
+	color: #c2d4ec;
+}
+:root.dark .tag-chip-2 {
+	color: #f1d9a8;
+}
+:root.dark .tag-chip-3 {
+	color: #d4e1cf;
+}
+:root.dark .tag-chip-4 {
+	background-color: rgba(156, 143, 235, 0.32);
+	color: #dad2f0;
+}
+:root.dark .tag-chip-5 {
+	color: #f0cabb;
+}
+
+/* ==========================================================================
+ * 六、最近动态卡片（移植 random-posts.styl 52 行 + 类型徽章）
+ * ========================================================================== */
+
+/* 右上角黄胶带（照搬 .recent-card::before） */
+.recent-card::before {
+	right: 18px;
+	left: auto;
+	background-color: var(--tape-yellow);
+	transform: rotate(6deg);
+}
+
+/* ==========================================================================
+ * 5.5 右栏 widget 的手账化（音乐播放器等 widget-layout.card-base）
+ *     左栏胶带规则在 paper-theme.css 只覆盖 #sidebar，这里是右栏对应版本。
+ *     音乐组件要有「胶带便签」感：顶部居中蓝胶带 + 纸片基座（纸面层
+ *     由 paper-theme.css 的 .card-base::after 已提供）。
+ *     2026-10-02 胶带多样化：原「黄胶带右上」与相邻的随机文章卡完全撞款
+ *     （用户截图实证），改为蓝·顶中 —— 右栏两张卡变成
+ *     黄·右上（随机文章）/ 蓝·顶中（音乐），一眼可辨。
+ *
+ *     ⚠️ 为什么还要写 widget-layout.card-base（2026-10-01 实测根因）
+ *     同一张音乐卡在三种容器里出现，容器类名各不相同，只按容器写必然漏：
+ *       · 内页（archive/tags/…）→ .right-sidebar-container   ✅ 原本能中
+ *       · 手账首页（PaperHomeLayout 视觉右栏 .paper-sidebar--left）
+ *         → 里面挂的是 #right-sidebar，class 只有 sidebar-column-root，
+ *           完全没有 .right-sidebar-container            ❌ 原本漏了
+ *       · 移动端抽屉（SideBar 的 showMobile 组）→ 抽屉容器     ❌ 原本也漏
+ *     CDP 实测：首页音乐卡 ::before content = none（没有胶带）。
+ *     因此这里直接锚定组件渲染出的元素名 widget-layout.card-base（该元素只由
+ *     src/components/widgets/common/WidgetLayout.astro 产出，命中面精确），
+ *     容器选择器保留不动，三种场景一次性覆盖。
+ * ========================================================================== */
+widget-layout.card-base::before,
+.paper-sidebar--left .card-base::before,
+.right-sidebar-container .card-base::before,
+#paper-home-content .right-sidebar-container .card-base::before {
+	content: "";
+	position: absolute;
+	top: -10px;
+	left: 50%;
+	right: auto;
+	z-index: 6;
+	width: 66px;
+	height: 19px;
+	background-color: var(--tape-blue);
+	background-image: var(--tape-stripes);
+	filter: saturate(0.92);
+	transform: translateX(-50%);
+	pointer-events: none;
+	border-radius: 1px;
+}
+
+/* 旧 nth-of-type(1)「站点统计卡蓝胶带」特例已删：右栏 components 只剩
+   music-sidebar，上面的组选择器本来就只命中音乐卡；特例反而造成
+   内页（蓝·右上-4°）与首页（黄·右上+5°）不一致 —— 统一收口到这里。 */
+
+.recent-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* 条目分隔虚线（照搬 .recent-list li + li 的 border-top:1px dashed var(--line)）。
+   --paper-line 的 0.1 透明度在米黄纸底上太淡（截图实测几乎不可见），
+   提到 0.16 与原版视觉一致；宽度 1px、虚线节奏照搬。 */
+.recent-list li + li {
+	border-top: 1px dashed rgba(89, 62, 30, 0.16);
+}
+
+:root.dark .recent-list li + li {
+	border-top-color: rgba(255, 255, 255, 0.14);
+}
+
+/* 每条：照搬原版纯文字结构（strong 标题 + em 日期，无图标） */
+.recent-item {
+	display: block;
+	padding: 10px 4px;
+	border-radius: 6px;
+	color: var(--ink-soft, #4a5751);
+	text-decoration: none;
+	transition:
+		color 0.15s ease,
+		background 0.15s ease,
+		transform 0.15s ease;
+}
+
+.recent-item:hover {
+	color: var(--color-accent-strong);
+	transform: translateX(2px);
+}
+
+:root.dark .recent-item:hover {
+	color: var(--color-accent);
+}
+
+.recent-item strong {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.recent-item em {
+	display: block;
+	margin-top: 4px;
+	color: var(--text-muted);
+	font-size: 11px;
+	font-style: normal;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+ * 七、无障碍
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+	.side-card,
+	.side-card:hover,
+	.socials a,
+	.categories-card a,
+	.tag-chip,
+	.tag-chip:hover,
+	.recent-item,
+	.recent-item:hover {
+		transition: none;
+		transform: none;
+		translate: none;
+	}
+}

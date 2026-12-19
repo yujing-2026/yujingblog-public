@@ -1,0 +1,264 @@
+---
+import { render } from "astro:content";
+import { getPostHomeContent } from "@utils/post-card-content";
+import { Icon } from "astro-icon/components";
+
+import { getFileDirFromPath, getPostUrl, getTagUrl } from "@/utils/url-utils";
+
+import { siteConfig } from "../../../config";
+import I18nKey from "../../../i18n/i18nKey";
+import { i18n } from "../../../i18n/translation";
+import Image from "../../atoms/Image/Image.astro";
+import PostMetadata from "./PostMeta.astro";
+import type { PostCardProps } from "./types";
+
+const { entry, style, index = 0 }: PostCardProps = Astro.props as PostCardProps;
+const className = Astro.props.class;
+
+const {
+	title,
+	published,
+	updated,
+	tags,
+	category,
+	image,
+	description,
+	hideHomeContent,
+	pinned,
+	encrypted,
+	password,
+} = entry.data;
+
+const url = getPostUrl(entry);
+const hasCover = image !== undefined && image !== null && image !== "";
+const coverWidth = "34%";
+const coverWidthNarrow = "42%";
+// 卡片最小高度 = 封面高度(16:9) + 上下各 12px 留白，保证封面永远完整显示且上下留白最小
+const coverMinHeight = "calc(19.125cqw + 24px)"; // 34% × 9/16 = 19.125
+const coverMinHeightNarrow = "calc(23.625cqw + 24px)"; // 42% × 9/16 = 23.625
+
+const { remarkPluginFrontmatter } = await render(entry);
+const homeContent = getPostHomeContent(
+	{ description, hideHomeContent, password },
+	remarkPluginFrontmatter.excerpt,
+);
+---
+
+<div
+	class:list={[
+		"card-base flex flex-col-reverse md:flex-col w-full rounded-[4px] overflow-hidden relative",
+		className,
+	]}
+	style={style}
+>
+	<div
+	class:list={[
+		"pl-6 md:pl-9 pr-6 md:pr-2 pt-6 md:pt-7 pb-6 relative",
+		{ "post-card-text": hasCover },
+		{
+			"w-full md:w-[calc(100%-3.25rem-0.75rem)]": !hasCover,
+			"w-full md:w-[calc(100%-var(--coverWidth)-0.75rem)]":
+				hasCover,
+		},
+	]}
+>
+		<a
+			href={url}
+			class:list={[
+			"transition group w-full block font-bold mb-3 text-3xl text-90",
+			"hover:text-(--primary) dark:hover:text-(--primary)",
+			"active:text-(--title-active) dark:active:text-(--title-active)",
+			"before:w-1 before:h-5 before:rounded-md before:bg-(--primary)",
+			"before:absolute",
+			"before:top-8.75 before:left-4.5 before:hidden md:before:block",
+			{ "post-card-title": hasCover },
+		]}
+		>
+			{
+				pinned && (
+					<Icon
+						name="lucide:pin"
+						class="inline text-(--primary) text-2xl mr-2 -translate-y-0.5"
+					/>
+				)
+			}
+			{title}
+			{
+				encrypted && password && (
+					<Icon
+						name="lucide:lock"
+						class="inline text-2xl align-middle -translate-y-px ml-2"
+					/>
+				)
+			}
+			<Icon
+				class="inline text-[2rem] text-(--primary) md:hidden translate-y-0.5 absolute"
+				name="lucide:chevron-right" is:inline
+			/>
+			<Icon
+				class="text-(--primary) text-[2rem] transition hidden md:inline absolute translate-y-0.5 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0"
+				name="lucide:chevron-right" is:inline
+			/>
+		</a>
+
+		<PostMetadata
+			published={published}
+			updated={updated}
+			tags={tags}
+			category={category || ""}
+			hideTagsForMobile={true}
+			hideUpdateDate={true}
+			className="mb-4"
+			showOnlyBasicMeta={true}
+			words={remarkPluginFrontmatter.words}
+			showWordCount={true}
+		/>
+
+		<div
+			class:list={[
+				"transition text-75 mb-3.5 pr-4",
+				{ "line-clamp-2 md:line-clamp-1": !description },
+				{ "md:line-clamp-1": !!description },
+			]}
+		>
+			{homeContent}
+		</div>
+
+		<div class="flex flex-wrap gap-2 mt-2">
+			{
+				tags && tags.length > 0 ? (
+					tags.map((tag) => (
+						<a
+							href={getTagUrl(tag)}
+							class:list={[
+								siteConfig.tagStyle?.useNewStyle
+									? "link-lg transition text-50 text-xs font-medium px-2 py-1 rounded-lg hover:text-(--primary) dark:hover:text-(--primary) active:text-(--primary) dark:active:text-(--primary) group/tag whitespace-nowrap"
+									: "btn-regular h-6 text-xs px-2 rounded-lg",
+							]}
+							aria-label={`View all posts tagged with ${tag.trim()}`}
+						>
+							<span class="transition-transform group-hover/tag:translate-x-0.5">
+								# {tag.trim()}
+							</span>
+						</a>
+					))
+				) : (
+					<span class="text-xs text-50">{i18n(I18nKey.noTags)}</span>
+				)
+			}
+		</div>
+	</div>
+
+	{
+		hasCover && (
+			<a
+				href={url}
+				aria-label={title}
+				class:list={[
+					"group",
+					"post-card-cover",
+					"aspect-video mx-4 mt-4 -mb-2 md:mb-0 md:mx-0 md:mt-0",
+					"md:w-(--coverWidth) relative md:absolute md:top-1/2 md:-translate-y-1/2 md:right-3 rounded-xl overflow-hidden active:scale-95",
+					{ "lcp-candidate": index === 0 }, // 标记 LCP 候选元素
+				]}
+			>
+				<div class="absolute pointer-events-none z-10 w-full h-full group-hover:bg-black/30 group-active:bg-black/50 transition" />
+				<div class="absolute pointer-events-none z-20 w-full h-full flex items-center justify-center ">
+					<Icon
+						name="lucide:chevron-right" is:inline
+						class="transition opacity-0 group-hover:opacity-100 scale-50 group-hover:scale-100 text-white text-5xl"
+					/>
+				</div>
+				<Image
+					src={image}
+					basePath={getFileDirFromPath(entry.filePath || "")}
+					alt="Cover Image of the Post"
+					class="w-full h-full"
+					widths={[200, 400, 800]}
+					sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+					loading={index === 0 ? "eager" : "lazy"}
+					fetchpriority={index === 0 ? "high" : "auto"}
+					quality={index === 0 ? 65 : undefined}
+				/>
+			</a>
+		)
+	}
+
+	{
+		!hasCover && (
+			<a
+				href={url}
+				aria-label={title}
+				class="hidden! md:flex! btn-regular w-13
+         absolute right-3 top-3 bottom-3 rounded-xl bg-(--enter-btn-bg)
+         hover:bg-(--enter-btn-bg-hover) active:bg-(--enter-btn-bg-active) active:scale-95
+        "
+			>
+				<Icon
+					name="lucide:chevron-right" is:inline
+					class="transition text-(--primary) text-4xl mx-auto"
+				/>
+			</a>
+		)
+	}
+</div>
+<div
+	class="transition border-t border-dashed mx-6 border-black/10 dark:border-white/15 last:border-t-0 md:hidden"
+>
+</div>
+
+<style
+	define:vars={{ coverWidth, coverWidthNarrow, coverMinHeight, coverMinHeightNarrow }}
+>
+	/* 中屏及以上：封面保持 16:9（与封面图比例一致，永不裁切），占卡片宽度的 34%，
+	   让标题有更宽的一行；卡片高度至少等于封面高度 + 上下各 12px，避免大片留白 */
+	@media (min-width: 768px) {
+		.card-base {
+			container-type: inline-size;
+		}
+
+		/* 宽卡片（列表模式）：封面在右侧，文字区在左侧 */
+		@container (min-width: 560px) {
+			.post-card-text {
+				min-height: var(--coverMinHeight);
+			}
+			/* 标题最多 2 行，简介最多 1 行，标签单行，保证卡片高度稳定 */
+			.post-card-title {
+				display: -webkit-box;
+				-webkit-line-clamp: 2;
+				-webkit-box-orient: vertical;
+				overflow: hidden;
+			}
+			.post-card-text > div:last-child {
+				flex-wrap: nowrap;
+				overflow: hidden;
+			}
+		}
+
+		/* 卡片偏窄时（约 1024–1280 视口，字号更大、换行更多）：封面按比例放大一点，
+		   否则文字天然比封面高一截，上下会出现大片留白 */
+		@container (min-width: 560px) and (max-width: 660px) {
+			.post-card-cover {
+				width: var(--coverWidthNarrow);
+			}
+			.post-card-text {
+				width: calc(100% - var(--coverWidthNarrow) - 0.75rem);
+				min-height: var(--coverMinHeightNarrow);
+			}
+		}
+
+		/* 窄卡片（网格模式 / 双列）：封面改为顶部通栏，避免侧边封面过小导致的大片留白 */
+		@container (max-width: 559px) {
+			.post-card-cover {
+				order: -1;
+				position: static;
+				width: calc(100% - 2rem);
+				margin: 1rem 1rem -0.5rem;
+				transform: none;
+			}
+			.post-card-text {
+				width: 100%;
+			}
+		}
+	}
+</style>

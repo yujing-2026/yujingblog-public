@@ -1,0 +1,208 @@
+---
+/**
+ * CardTOC —— 文章页左栏「文章目录」卡（1:1 对齐 hexo-theme-flatpaper）
+ *
+ * 参考站结构（homulilly.com/post/xxx.html）：
+ *   <section class="side-card toc-card">
+ *     <header class="toc-card__head">
+ *       <h2>〔lucide:table-of-contents〕文章目录</h2>
+ *       <button class="toc-toggle-all" data-action="toggle-toc" aria-pressed="false">
+ *         〔lucide:chevron-down〕
+ *       </button>
+ *     </header>
+ *     <div class="toc-content"><ol class="toc">…</ol></div>
+ *   </section>
+ *
+ * 样式：src/styles/paper-toc-card.css（照搬原版 CSS）
+ * 交互：src/utils/flatpaper-toc.ts（照搬原版 main.js 的 TOC scrollspy 段）
+ *
+ * Round 20（2026-09-30）：原实现是 Mizuki 的 widget-layout（左侧竖线标题 + 徽章式
+ * 条目 + 虚框指示器），与参考站 UI/交互都不同；本次换成与左栏其余卡一致的
+ * side-card 手账卡 + flatpaper 目录样式与交互。
+ *
+ * 样式走全局 main.css 的 @import（不放组件内，避免组件级 CSS 异步加载
+ * 造成首访时高亮样式缺失）。
+ */
+import { Icon } from "astro-icon/components";
+
+import I18nKey from "../../../i18n/i18nKey";
+import { i18n } from "../../../i18n/translation";
+
+interface Props {
+	class?: string;
+	style?: string;
+}
+
+const { class: className, style } = Astro.props;
+
+// FlatPaper 对齐：toc-card 只在文章页出现（flatpaper sidebar-right.ejs 的 is_post 分支）。
+// ⚠️ 2026-10-06：这里不再按 isPostPage 渲染「真实节点 or 空占位」，也不再接收 isPost。
+// 侧栏 #sidebar 在 <main> 之外、Swup 跨页不替换它 —— 若非文章页只输出空占位，
+// 从非文章页切到文章页时侧栏里就没有目录卡可显示（反之则残留）。
+// 现在始终输出真实节点，由 SidebarColumn 包的 data-widget-scope + CSS 控制显隐。
+
+const tocTitle = i18n(I18nKey.tableOfContents);
+const labelExpand = i18n(I18nKey.tocExpandAll);
+const labelCollapse = i18n(I18nKey.tocCollapseAll);
+
+// 参考站 hexo toc 收录到 3 级（toc-level-2 / toc-level-3），这里同样保留三层。
+const tocDepth = 3;
+---
+
+<section
+	class:list={["side-card toc-card", className]}
+	style={style}
+	data-card-toc-root
+	data-toc-label-expand={labelExpand}
+	data-toc-label-collapse={labelCollapse}
+	data-toc-depth={String(tocDepth)}
+>
+	<header class="toc-card__head">
+		<h2>
+			<Icon name="lucide:list" class="side-card-icon" is:inline />
+			{tocTitle}
+		</h2>
+		<button
+			type="button"
+			class="toc-toggle-all"
+			data-action="toggle-toc"
+			aria-pressed="false"
+			aria-label={labelExpand}
+			title={labelExpand}
+		>
+			<Icon name="lucide:chevron-down" class="toc-toggle-all__icon" is:inline />
+		</button>
+	</header>
+	<div class="fp-toc-content" data-card-toc-content />
+</section>
+
+<script>
+	import { FlatpaperTOC } from "@/utils/flatpaper-toc";
+
+	const cardTocInstances = new WeakMap<HTMLElement, FlatpaperTOC>();
+
+	/**
+	 * 为单个 card-toc 实例初始化目录。
+	 * 目录绑定组件自己的内容容器，避免左侧多断点并存时命中隐藏实例。
+	 */
+	function initCardTOC(root: Element) {
+		if (!(root instanceof HTMLElement)) {
+			return;
+		}
+
+		const content = root.querySelector("[data-card-toc-content]");
+		if (!(content instanceof HTMLElement)) {
+			return;
+		}
+
+		try {
+			cardTocInstances.get(root)?.destroy();
+
+			const toc = new FlatpaperTOC({
+				root,
+				content,
+				card: root,
+				labels: {
+					expand: root.dataset.tocLabelExpand ?? "展开全部目录",
+					collapse: root.dataset.tocLabelCollapse ?? "收起全部目录",
+				},
+				maxLevel: Number.parseInt(root.dataset.tocDepth ?? "3", 10) || 3,
+			});
+
+			if (!toc.init()) {
+				// 正文可能还在入场动画中，标题尚未就绪，短暂轮询重试
+				let retry = 0;
+				const timer = window.setInterval(() => {
+					retry += 1;
+					if (toc.init() || retry >= 5) {
+						window.clearInterval(timer);
+					}
+				}, 150);
+			}
+
+			cardTocInstances.set(root, toc);
+		} catch (error) {
+			if (typeof reportError === "function" && error instanceof Error) {
+				reportError(error);
+			}
+		}
+	}
+
+	/**
+	 * 页面内可能同时存在多个 card-toc 实例（tablet / desktop 各一份）。
+	 * 统一批量初始化，确保每个可见实例都绑定到自己的容器。
+	 */
+	/**
+	 * 仅在文章页初始化目录。
+	 * 非文章页卡片被 data-widget-scope 隐藏，此时正文没有标题、建目录必然失败，
+	 * 重试轮询纯属浪费；也避免给隐藏节点绑 scroll 监听。
+	 */
+	function isCardVisible(root: Element): boolean {
+		// ⚠️ 2026-10-06：原实现是 return !root.closest('[data-widget-scope="post"]')。
+		// 但 card-toc 恰恰被 SidebarColumn 包在 <div data-widget-scope="post"> 里
+		// （该属性在 SidebarColumn 的 WIDGET_SCOPE 里只表示「仅文章页显示」），
+		// 因此 closest() 永远命中，判定恒为 false → initCardTOC 第一步就被跳过
+		// → 目录卡永远只有标题、没有目录内容（非文章页/文章页都一样）。
+		// 正确做法：data-widget-scope 只是一个「仅哪类页面显示」的标签，
+		// 真实显隐由 html[data-page-is-post] 裁决（Layout 构建期写入 +
+		// swup-hooks 在 content:replace / page:view 时跨页同步）。
+		const wrapper = root.closest("[data-widget-scope]");
+		const scope = wrapper?.getAttribute("data-widget-scope") ?? "";
+		const isPost =
+			document.documentElement.getAttribute("data-page-is-post") === "true";
+		if (scope === "post") {
+			return isPost;
+		}
+		if (scope === "nonpost") {
+			return !isPost;
+		}
+		return true;
+	}
+
+	function initAllCardTOCs() {
+		document.querySelectorAll("[data-card-toc-root]").forEach((root) => {
+			if (!isCardVisible(root)) return;
+			initCardTOC(root);
+		});
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initAllCardTOCs);
+	} else {
+		initAllCardTOCs();
+	}
+
+	// swup-hooks 在 html[data-page-is-post] 切为 true（即卡片刚变可见）后派发，
+	// 此时才建目录 —— 卡片隐藏期间正文可能还没换好
+	document.addEventListener("card-toc:refresh", (e) => {
+		const root = e.target;
+		if (root instanceof Element && isCardVisible(root)) {
+			initCardTOC(root);
+		}
+	});
+
+	// swup 4 的 DOM 事件是 swup:content:replace（旧的 swup:contentReplaced 是 swup 3 写法，
+	// 永远不触发 —— 这就是「切页后目录内容还是上一篇」的原因）
+	document.addEventListener("swup:content:replace", () => {
+		setTimeout(initAllCardTOCs, 100);
+	});
+	document.addEventListener("swup:page:view", () => {
+		setTimeout(initAllCardTOCs, 100);
+	});
+
+	document.addEventListener("astro:page-load", () => {
+		setTimeout(initAllCardTOCs, 100);
+	});
+
+	document.addEventListener("astro:after-swap", () => {
+		setTimeout(initAllCardTOCs, 100);
+	});
+
+	window.addEventListener("popstate", () => {
+		setTimeout(initAllCardTOCs, 200);
+	});
+
+	document.addEventListener("password:decrypted", () => {
+		setTimeout(initAllCardTOCs, 200);
+	});
+</script>

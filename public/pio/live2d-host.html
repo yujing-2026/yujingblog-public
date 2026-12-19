@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  * { margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+
+  /* 修复看板娘自带气泡：长文字自动换行，防止超出边界
+     匹配 l2d-widget 气泡特征（borderRadius:8px + whiteSpace:nowrap）*/
+  div[style*="border-radius: 8px"][style*="white-space: nowrap"] {
+    white-space: normal !important;
+    max-width: 250px !important;
+    word-break: break-word !important;
+    width: max-content !important;
+    min-width: 60px;
+  }
+</style>
+</head>
+<body>
+<script>
+  /* ── WebGL2 守卫（必须在 l2d-widget 之前）─────────────────────────────
+     Live2D Cubism SDK 内部只调用 canvas.getContext('webgl2')，
+     拿不到上下文时会执行原生 alert('Cannot initialize WebGL. This browser does not support.')，
+     对访客就是一条没头没尾的弹窗。这里做两件事：
+       1) 提前探测 WebGL2 能力，不支持就干脆不创建 widget（UI 静默，看板娘不出现）；
+       2) 兜底劫持 alert，把 SDK 那句弹窗降级成控制台日志（万一探测通过但初始化仍失败）。
+     探测出来的 ad-hoc 上下文用完立即 loseContext 释放，不占用 WebGL 上下文名额。 */
+  (function () {
+    var origAlert = window.alert;
+    window.alert = function (msg) {
+      if (typeof msg === 'string' && msg.indexOf('Cannot initialize WebGL') !== -1) {
+        console.warn('[pio] Live2D 无法初始化 WebGL2，已跳过渲染（弹窗已抑制）。' +
+          '若想找回看板娘，请检查浏览器是否开启了硬件加速，或访问 edge://gpu / chrome://gpu 看 WebGL2 状态。');
+        return;
+      }
+      return origAlert.apply(window, arguments);
+    };
+
+    window.__pioWebGL2 = (function () {
+      try {
+        var c = document.createElement('canvas');
+        var gl = c.getContext('webgl2');
+        if (!gl) return false;
+        var lose = gl.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    if (!window.__pioWebGL2) {
+      console.warn('[pio] 当前浏览器/设备没有可用的 WebGL2，看板娘（Live2D）不会渲染。' +
+        'Live2D Cubism 硬性要求 WebGL2；开启浏览器硬件加速后重开页面即可恢复。');
+    }
+  })();
+</script>
+<script src="/pio/l2d-widget.min.js"></script>
+<script>
+  var widgetInstance = null;
+  var activeConfigKey = '';
+  var loadingConfigKey = '';
+  var widgetLoaded = false;
+  var baseContentHeight = 500;
+  var lastContentHeight = 500;
+  var floatingContentPadding = 12;
+  var layoutObserver = null;
+  var layoutFrame = 0;
+  var layoutMeasuredAt = 0;
+  var mascotTipTimer = 0;
+  var touchMessages = []; // 原博客 touch 句子（点击看板娘时随机显示）
+
+  var menuActions = {
+    home: function() { parent.postMessage({ type: 'l2d-action', action: 'home' }, '*'); },
+    scrollToTop: function() { parent.postMessage({ type: 'l2d-action', action: 'scrollToTop' }, '*'); },
+    chat: function() { parent.postMessage({ type: 'l2d-chat-toggle' }, '*'); },
+    edit: function() { parent.postMessage({ type: 'l2d-action', action: 'edit' }, '*'); },
+    sleep: function(w) { w.sleep(); },
+  };
+
+  // 聊天按钮状态：打开 ✕ ↔ 关闭(恢复 l2d-widget 原始图标)
+  var chatOpen = false;
+
+  // 查找聊天按钮：title 可能是"聊天"或"关闭聊天"（打开后被改过）
+  function findChatButton() {
+    return document.querySelector(
+      'button[title="聊天"], button[title="关闭聊天"]'
+    );
+  }
+
+  function setChatButtonState(open) {
+    chatOpen = !!open;
+    var btn = findChatButton();
+    if (btn) {
+      if (open) {
+        btn.innerHTML = '✕';
+        btn.title = '关闭聊天';
+      } else if (btn.__origHtml && btn.__origHtml.indexOf('<svg') !== -1) {
+        // 恢复 l2d-widget 原始图标（iconify SVG）
+        btn.innerHTML = btn.__origHtml;
+        btn.title = '聊天';
+      } else {
+        // 原始图标还没缓存到（异步加载中）→ 不动 innerHTML，只还原 title
+        btn.title = '聊天';
+      }
+    }
+  }
+
+  // 监听按钮重建（swup 切页会重建 widget）
+  var btnObserver = new MutationObserver(function() {
+    var btn = findChatButton();
+    if (btn && !btn.__stateApplied) {
+      btn.__stateApplied = true;
+      // 等 l2d-widget 的 iconify 图标异步加载完成，缓存原始 SVG
+      setTimeout(function() {
+        if (btn.innerHTML && btn.innerHTML.indexOf('<svg') !== -1) {
+          btn.__origHtml = btn.innerHTML;
+        }
+        setChatButtonState(chatOpen);
+      }, 300);
+    }
+  });
+  btnObserver.observe(document.body, { childList: true, subtree: true });
+
+  function notifyLoaded() {
+    parent.postMessage({ type: 'l2d-loaded', contentHeight: lastContentHeight }, '*');
+  }
+
+  function getWidgetHeight(size) {
+    if (typeof size === 'number') return size;
+    if (size && typeof size.height === 'number') return size.height;
+    return 500;
+  }
+
+  function measureContentHeight() {
+    if (!widgetLoaded) return;
+    var viewportHeight = window.innerHeight;
+    var minTop = viewportHeight - baseContentHeight;
+    document.body.querySelectorAll('*').forEach(function(el) {
+      if (!el.getBoundingClientRect || /^(SCRIPT|STYLE)$/.test(el.tagName)) return;
+      var style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return;
+      var paintsBox =
+        !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor) ||
+        style.backgroundImage !== 'none' ||
+        style.boxShadow !== 'none';
+      if (!paintsBox) return;
+      var rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.top < minTop) minTop = rect.top;
+    });
+    var measuredHeight = Math.ceil(viewportHeight - minTop);
+    var nextHeight = measuredHeight > baseContentHeight
+      ? measuredHeight + floatingContentPadding
+      : baseContentHeight;
+    if (nextHeight === lastContentHeight) return;
+    lastContentHeight = nextHeight;
+    notifyLoaded();
+  }
+
+  // 2026-10-06：原实现每次 DOM 变更都 rAF 全量遍历 body（对每个元素 getComputedStyle
+  // + getBoundingClientRect）。看板娘 widget 自身持续动画 → MutationObserver 不断触发
+  // → 每帧一次强制同步布局，滚动时被这些布局抖动拖卡。
+  // 现在加时间闸门：距上次测量不足 400ms 直接跳过。
+  function scheduleLayoutMeasurement() {
+    var now = Date.now();
+    if (layoutMeasuredAt && now - layoutMeasuredAt < 400) return;
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame = requestAnimationFrame(function() {
+      layoutMeasuredAt = Date.now();
+      measureContentHeight();
+    });
+  }
+
+  // 2026-10-06：iframe 铺满左下角 280x600 且父页已开 pointer-events:auto，
+  // 鼠标落在看板娘矩形内时滚轮事件被 iframe 吞掉，页面不滚动 —— 表现为「滑动卡住」。
+  // 这里把滚轮转发给父页面滚动（iframe 自身不可滚动，无需 preventDefault）。
+  window.addEventListener('wheel', function(e) {
+    parent.postMessage({
+      type: 'l2d-wheel',
+      deltaY: e.deltaY,
+      deltaMode: e.deltaMode
+    }, '*');
+  }, { passive: true });
+
+  function observeWidgetLayout() {
+    if (layoutObserver) layoutObserver.disconnect();
+    layoutObserver = new MutationObserver(scheduleLayoutMeasurement);
+    layoutObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ['class', 'style'],
+    });
+  }
+
+  function hideAboutMenu() {
+    if (document.getElementById('l2d-hide-about')) return;
+    var style = document.createElement('style');
+    style.id = 'l2d-hide-about';
+    style.textContent = 'button[title="About"] { display: none !important; }';
+    document.head.appendChild(style);
+  }
+
+  function destroyWidget() {
+    if (!widgetInstance) return;
+    try { widgetInstance.destroy(); } catch (err) {}
+    widgetInstance = null;
+    widgetLoaded = false;
+    if (layoutObserver) layoutObserver.disconnect();
+    layoutObserver = null;
+    cancelAnimationFrame(layoutFrame);
+  }
+
+  // ===== 复用看板娘自带的气泡（l2d-widget 的 tips 气泡）=====
+  function findMascotBubble() {
+    // 气泡结构：外层容器 position:absolute + zIndex:2；内层 borderRadius:8px + background
+    // 文本 span 是内层的直接子元素（prepend 的）
+    var divs = document.querySelectorAll('div');
+    for (var i = 0; i < divs.length; i++) {
+      var s = divs[i].style;
+      if (s.borderRadius === '8px' && s.background && s.fontSize === '13px') {
+        var span = divs[i].querySelector(':scope > span');
+        if (span) return { inner: divs[i], span: span };
+      }
+    }
+    return null;
+  }
+
+  // 显示文本在看板娘气泡中（模仿 widget 内部 C() 函数的行为）
+  function showMascotTip(text) {
+    if (!text) return;
+    clearTimeout(mascotTipTimer);
+    var bubble = findMascotBubble();
+    if (!bubble) return;
+    bubble.span.textContent = text;
+    bubble.inner.style.opacity = '1';
+    bubble.inner.style.animation = 'l2dw-tips-float 2.5s ease-in-out infinite';
+    mascotTipTimer = setTimeout(function() {
+      bubble.inner.style.opacity = '0';
+      bubble.inner.style.animation = 'none';
+      bubble.span.textContent = '';
+    }, 2600);
+  }
+
+  // ===== 主逻辑 =====
+  window.addEventListener('message', function(e) {
+    // 页面元素悬停 → 显示在看板娘气泡
+    if (e.data.type === 'l2d-show-tip') {
+      showMascotTip(e.data.text);
+      return;
+    }
+
+    // 聊天框开关状态 → 切换 💬/✕ 按钮
+    if (e.data.type === 'l2d-chat-state') {
+      setChatButtonState(e.data.open);
+      return;
+    }
+
+    if (e.data.type !== 'l2d-init') return;
+    var config = e.data.config;
+    var configKey = JSON.stringify(config);
+
+    // 读取 touch 句子（点击看板娘时用）
+    if (Array.isArray(config._touchMessages)) {
+      touchMessages = config._touchMessages;
+    }
+
+    if (widgetInstance && activeConfigKey === configKey) {
+      if (widgetLoaded) notifyLoaded();
+      return;
+    }
+    if (loadingConfigKey === configKey) return;
+
+    // 没有 WebGL2 就别把控制权交给 Cubism：它只会 alert 一句然后什么也画不出来。
+    if (!window.__pioWebGL2) {
+      loadingConfigKey = '';
+      activeConfigKey = '';
+      try { parent.postMessage({ type: 'l2d-unsupported' }, '*'); } catch (err) {}
+      return;
+    }
+
+    loadingConfigKey = configKey;
+    if (widgetInstance) destroyWidget();
+
+    // 映射菜单项（包括 extraItems 中的 chat）
+    if (config.menus && config.menus.items) {
+      config.menus.items = config.menus.items.map(function(item) {
+        return {
+          icon: item.icon,
+          label: item.label,
+          onClick: menuActions[item.action] || function() {}
+        };
+      });
+    }
+    if (config.menus && config.menus.extraItems) {
+      config.menus.extraItems = config.menus.extraItems.map(function(item) {
+        return {
+          icon: item.icon,
+          label: item.label,
+          onClick: menuActions[item.action] || function() {}
+        };
+      });
+    }
+
+    try {
+      widgetInstance = L2D_WIDGET.createWidget(config);
+      activeConfigKey = configKey;
+      baseContentHeight = getWidgetHeight(config.size);
+      lastContentHeight = baseContentHeight;
+    } catch (err) {
+      loadingConfigKey = '';
+      activeConfigKey = '';
+      console.error('Failed to initialize Live2D widget:', err);
+      return;
+    }
+    loadingConfigKey = '';
+
+    if (config._hideAbout) hideAboutMenu();
+
+    widgetInstance.l2d.on('loaded', function() {
+      widgetLoaded = true;
+      notifyLoaded();
+      observeWidgetLayout();
+      scheduleLayoutMeasurement();
+
+      // 点击/触摸看板娘 → 随机显示一条原博客 touch 句子（"你在干什么呀？"等）
+      var canvas = document.querySelector('canvas');
+      if (canvas && !canvas.__touchBound) {
+        canvas.__touchBound = true;
+        var lastTouch = 0;
+        canvas.addEventListener('click', function() {
+          var now = Date.now();
+          if (now - lastTouch < 800) return; // 防连点
+          lastTouch = now;
+          if (touchMessages && touchMessages.length > 0) {
+            var t = touchMessages[Math.floor(Math.random() * touchMessages.length)];
+            showMascotTip(t);
+          }
+        });
+
+        // 触摸拖拽支持：l2d-widget 的模型身体拖动只绑在 mousemove 上，
+        // 触摸屏没有鼠标事件，这里把 touchmove 合成 mousemove 派发到 document，
+        // 复用 onMouseMove → onDrag 链路，让模型身体随手指拖动；touchend 复位。
+        canvas.style.touchAction = 'none';
+        canvas.addEventListener('touchmove', function(e) {
+          var t = e.touches[0];
+          if (!t) return;
+          e.preventDefault();
+          document.dispatchEvent(new MouseEvent('mousemove', {
+            clientX: t.clientX,
+            clientY: t.clientY,
+            bubbles: true
+          }));
+        }, { passive: false });
+        canvas.addEventListener('touchend', function() {
+          document.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+        }, { passive: false });
+      }
+    });
+  });
+
+  window.addEventListener('resize', scheduleLayoutMeasurement);
+</script>
+</body>
+</html>

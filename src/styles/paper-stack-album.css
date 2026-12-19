@@ -1,0 +1,513 @@
+/* ===========================================================================
+ * 堆叠相册 / 悬停翻牌 / 赞赏名单
+ *   移植自 Homulilly/hexo-theme-flatpaper 的 stack-album.styl + reward-list.styl
+ *   （对应主题 v0.6.0 的 {% stackalbum %}、{% stackalbumnav %} 与赞赏卡片）
+ *
+ * 三个部件：
+ *   1. .fp-stack        —— 牌堆本体。markup 出厂是「普通图片块」（未堆叠），
+ *                          JS 加 .is-stacked 后才变成一叠牌；无 JS 时就是
+ *                          一组正常显示的图片，不会变成空白。
+ *   2. .fp-stacknav     —— 小一号的牌堆 + 一列名字，悬停/聚焦翻牌。
+ *   3. .reward-list     —— 手账便签风格的赞赏名单，金额徽章按面额上色。
+ *
+ * 与参考站的差异只有两处：
+ *   · 参考站的 --ease-spring 本站没有，换成等价弹性曲线；
+ *   · 参考站的暗色用 .dark-mode，本站是 :root.dark。
+ * ======================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 1. 牌堆
+ * ------------------------------------------------------------------------ */
+.fp-stack {
+	/* 卡片占位尺寸：横卡 h / 竖卡 v，各一组宽高；--nav 变体只改这几个数 */
+	--fp-card-h-w: 480px;
+	--fp-card-h-h: 320px;
+	--fp-card-v-w: 320px;
+	--fp-card-v-h: 480px;
+	width: var(--fp-stack-w, 480px);
+	max-width: 100%;
+	margin: 1.6em auto;
+}
+
+.fp-stack--nav {
+	--fp-card-h-w: 160px;
+	--fp-card-h-h: 107px;
+	--fp-card-v-w: 120px;
+	--fp-card-v-h: 160px;
+	flex: 0 0 auto;
+	margin: 0;
+}
+
+.fp-stack__card {
+	display: block;
+	position: relative;
+}
+
+.fp-stack__card + .fp-stack__card {
+	margin-top: 10px;
+}
+
+.fp-stack__img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--line);
+	background: var(--paper);
+}
+
+.fp-stack .fp-stack__img,
+.fp-stack .fp-stack__img:hover {
+	border-radius: 10px;
+	box-shadow: var(--paper-shadow);
+	transform: none;
+}
+
+.fp-stack.is-stacked {
+	position: relative;
+	height: var(--fp-stack-h, 480px);
+}
+
+.markdown-content .fp-stack.is-stacked:not(.fp-stack--nav) {
+	margin-bottom: 48px;
+}
+
+.fp-stack.is-stacked:focus-visible {
+	outline: 2px solid var(--color-accent-strong);
+	outline-offset: 8px;
+	border-radius: 12px;
+}
+
+.fp-stack.is-stacked .fp-stack__card {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: var(--fp-card-v-w);
+	height: var(--fp-card-v-h);
+	margin: 0;
+	user-select: none;
+	-webkit-user-select: none;
+	/* layout() 把卡片扇开前的起点：居中（否则卡片左上角会落在牌堆中心） */
+	transform: translate(-50%, -50%);
+	will-change: transform;
+}
+
+.fp-stack.is-stacked.is-ready .fp-stack__card {
+	transition:
+		transform 0.38s ease,
+		width 0.3s ease,
+		height 0.3s ease;
+}
+
+.fp-stack.is-stacked .fp-stack__card--h {
+	width: var(--fp-card-h-w);
+	height: var(--fp-card-h-h);
+}
+
+.fp-stack.is-stacked .fp-stack__card--v {
+	width: var(--fp-card-v-w);
+	height: var(--fp-card-v-h);
+}
+
+.fp-stack.is-stacked:not(.fp-stack--nav) .fp-stack__card.is-top {
+	cursor: pointer;
+}
+
+/* 堆叠态里只有最上面那张是清楚的，其余压暗虚化 —— 一眼就能看出是一叠 */
+.fp-stack.is-stacked .fp-stack__img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	filter: blur(3px) saturate(0.85);
+}
+
+.fp-stack.is-stacked.is-ready .fp-stack__img {
+	transition:
+		transform 0.38s ease,
+		filter 0.3s ease;
+}
+
+.fp-stack--nav.is-stacked .fp-stack__img {
+	filter: blur(2.5px) saturate(0.85);
+}
+
+.fp-stack.is-stacked .fp-stack__card.is-top .fp-stack__img {
+	filter: none;
+	box-shadow: var(--small-shadow);
+}
+
+.fp-stack.is-stacked:not(.fp-stack--nav) .fp-stack__card.is-top:hover .fp-stack__img {
+	filter: brightness(1.05);
+}
+
+/* 抽牌瞬间：抬起来、放大 5%，然后滑到牌堆最底下 */
+.fp-stack.is-stacked .fp-stack__card.is-taking {
+	z-index: 9999;
+	transition: transform 0.26s ease;
+}
+
+.fp-stack.is-stacked .fp-stack__card.is-taking .fp-stack__img {
+	filter: none;
+	box-shadow: var(--shadow);
+	transition:
+		transform 0.26s ease,
+		filter 0.3s ease;
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. 悬停翻牌（牌堆 + 名字列）
+ * ------------------------------------------------------------------------ */
+.fp-stacknav {
+	display: flex;
+	flex-direction: row-reverse;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 24px;
+	margin: 1.6em 0;
+}
+
+.markdown-content .fp-stacknav__list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 200px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.markdown-content .fp-stacknav__list li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 0;
+	padding: 5px 8px;
+	line-height: 1.7;
+}
+
+/* 名字前的彩色小圆点（手绘感），四色循环 */
+.fp-stacknav__list li::before {
+	content: "";
+	flex: 0 0 auto;
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-handdrawn);
+	background: var(--color-accent);
+	transform: rotate(-10deg);
+	transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.fp-stacknav__list li:nth-child(4n + 2)::before {
+	background: var(--blue);
+}
+
+.fp-stacknav__list li:nth-child(4n + 3)::before {
+	background: var(--orange);
+}
+
+.fp-stacknav__list li:nth-child(4n + 4)::before {
+	background: var(--violet);
+}
+
+.fp-stacknav__list li:hover::before,
+.fp-stacknav__list li:focus-within::before {
+	transform: rotate(5deg) scale(1.24);
+}
+
+.fp-stacknav__link {
+	min-width: 0;
+}
+
+@media (max-width: 480px) {
+	.fp-stacknav {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		align-items: center;
+		justify-content: flex-start;
+		/* 下方卡片会垂出牌堆盒子，这里留出余量 */
+		gap: 28px;
+	}
+
+	.fp-stack--nav {
+		width: 160px;
+		max-width: 100%;
+	}
+
+	.markdown-content .fp-stacknav__list {
+		width: 100%;
+		min-width: 0;
+	}
+
+	.markdown-content .fp-stacknav__list li {
+		justify-content: center;
+	}
+
+	.fp-stacknav__link {
+		overflow-wrap: anywhere;
+	}
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. 赞赏名单（手账便签）
+ * ------------------------------------------------------------------------ */
+.reward-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 22px 18px;
+	margin: 20px 0 6px;
+	padding: 0;
+	list-style: none;
+}
+
+.reward-list__item {
+	--rl-hue: var(--green);
+	--rl-paper: color-mix(in srgb, var(--rl-hue) 18%, var(--paper-warm) 82%);
+	--rl-ink: color-mix(in srgb, var(--rl-hue) 55%, var(--ink) 45%);
+	--rl-rotate: -1.4deg;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	min-height: 104px;
+	margin: 10px 2px 4px;
+	padding: 18px 16px 14px;
+	border: 1px dashed color-mix(in srgb, var(--rl-hue) 34%, var(--dash) 66%);
+	border-radius: var(--radius-handdrawn);
+	background: var(--rl-paper);
+	box-shadow:
+		4px 5px 0 rgba(var(--paper-shadow-rgb), 0.09),
+		0 8px 16px -12px rgba(var(--paper-shadow-rgb), 0.24);
+	transform: rotate(var(--rl-rotate));
+	transition:
+		transform 0.2s ease,
+		box-shadow 0.2s ease;
+}
+
+/* 便签顶部那条胶带 */
+.reward-list__item::before {
+	content: "";
+	position: absolute;
+	top: -9px;
+	left: 50%;
+	width: 52px;
+	height: 18px;
+	margin-left: -26px;
+	background: var(--tape-yellow);
+	background-image: var(--tape-stripes);
+	border-radius: 2px;
+	box-shadow: 0 1px 3px rgba(var(--paper-shadow-rgb), 0.1);
+	transform: rotate(-3deg);
+	z-index: 3;
+}
+
+.reward-list__item:hover {
+	transform: translateY(-2px) rotate(0deg);
+	box-shadow:
+		5px 7px 0 rgba(var(--paper-shadow-rgb), 0.12),
+		0 12px 20px -13px rgba(var(--paper-shadow-rgb), 0.3);
+}
+
+/* 纸色档位 --p1..--p5 循环使用，胶带颜色跟着纸色走 */
+.reward-list__item--p1 {
+	--rl-hue: var(--red);
+	--rl-rotate: -1.8deg;
+}
+
+.reward-list__item--p1::before {
+	background-color: var(--tape-pink);
+	transform: rotate(2deg);
+}
+
+.reward-list__item--p2 {
+	--rl-hue: var(--blue);
+	--rl-rotate: 1.6deg;
+}
+
+.reward-list__item--p2::before {
+	background-color: var(--tape-blue);
+	transform: rotate(-3deg);
+}
+
+.reward-list__item--p3 {
+	--rl-hue: var(--green);
+	--rl-rotate: -1.2deg;
+}
+
+.reward-list__item--p3::before {
+	background-color: var(--tape-green);
+	transform: rotate(1deg);
+}
+
+.reward-list__item--p4 {
+	--rl-hue: var(--orange);
+	--rl-rotate: 2.2deg;
+}
+
+.reward-list__item--p4::before {
+	background-color: var(--tape-brown);
+	transform: rotate(-2deg);
+}
+
+.reward-list__item--p5 {
+	--rl-hue: var(--violet);
+	--rl-rotate: -2.4deg;
+}
+
+.reward-list__item--p5::before {
+	background-color: var(--tape-yellow);
+	transform: rotate(3deg);
+}
+
+.reward-list__item .reward-list__avatar {
+	position: absolute;
+	top: -13px;
+	right: -9px;
+	z-index: 2;
+	display: block;
+	width: 44px;
+	height: 44px;
+	/* 正文图片有 margin: 22px auto，会把头像往下推 22px */
+	margin: 0;
+	border: 2px solid var(--paper-solid);
+	border-radius: 50%;
+	object-fit: cover;
+	background: var(--rl-hue);
+	box-shadow:
+		2px 2px 0 rgba(var(--paper-shadow-rgb), 0.12),
+		0 3px 7px rgba(var(--paper-shadow-rgb), 0.2);
+	transform: rotate(7deg);
+	transition:
+		transform 0.18s ease,
+		box-shadow 0.18s ease;
+}
+
+.reward-list__item .reward-list__avatar--text {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: #fff;
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.reward-list__item:hover .reward-list__avatar {
+	transform: rotate(0deg) scale(1.06);
+	box-shadow:
+		3px 3px 0 rgba(var(--paper-shadow-rgb), 0.16),
+		0 5px 10px rgba(var(--paper-shadow-rgb), 0.24);
+}
+
+.reward-list__name {
+	color: var(--rl-ink);
+	font-size: 17px;
+	font-weight: 700;
+	line-height: 1.3;
+	word-break: break-all;
+}
+
+.reward-list__bottom {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.reward-list__amount {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 9px;
+	border-radius: 5px;
+	background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+	color: #fff;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1.4;
+	white-space: nowrap;
+	box-shadow: var(--soft-shadow);
+}
+
+/* 人民币纸币面额配色（脚本按金额自动挂档位类，手写档位类优先） */
+.reward-list__amount--100 {
+	background: linear-gradient(135deg, #d9483f, #a92b24);
+}
+
+.reward-list__amount--50 {
+	background: linear-gradient(135deg, #4f9e5d, #316f3b);
+}
+
+.reward-list__amount--20 {
+	background: linear-gradient(135deg, #d9a441, #a87a24);
+}
+
+.reward-list__amount--10 {
+	background: linear-gradient(135deg, #4a7ab5, #2f5386);
+}
+
+.reward-list__amount--5 {
+	background: linear-gradient(135deg, #8a63b8, #62418f);
+}
+
+.reward-list__amount--1 {
+	background: linear-gradient(135deg, #8a9449, #646d33);
+}
+
+.reward-list__date {
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.reward-list__total {
+	margin-top: 22px;
+	color: var(--muted);
+	font-size: 13px;
+	line-height: 1.8;
+}
+
+.reward-list__total time {
+	font-style: normal;
+}
+
+:root.dark .reward-list__item {
+	--rl-paper: color-mix(in srgb, var(--rl-hue) 22%, var(--paper-warm) 78%);
+	--rl-ink: color-mix(in srgb, var(--rl-hue) 70%, var(--ink) 30%);
+	border-color: color-mix(in srgb, var(--rl-hue) 40%, var(--dash) 60%);
+	box-shadow:
+		4px 5px 0 rgba(var(--paper-shadow-rgb), 0.16),
+		0 10px 18px -12px rgba(var(--paper-shadow-rgb), 0.5);
+}
+
+@media (max-width: 640px) {
+	.reward-list {
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 18px 14px;
+	}
+
+	.reward-list__item {
+		min-height: 92px;
+		padding: 15px 13px 12px;
+	}
+
+	.reward-list__name {
+		font-size: 15px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fp-stack.is-stacked.is-ready .fp-stack__card,
+	.fp-stack.is-stacked .fp-stack__card.is-taking,
+	.fp-stack.is-stacked.is-ready .fp-stack__img,
+	.fp-stack.is-stacked .fp-stack__card.is-taking .fp-stack__img,
+	.fp-stacknav__list li::before,
+	.reward-list__item {
+		transition: none;
+	}
+
+	.reward-list__item:hover {
+		transform: rotate(var(--rl-rotate));
+	}
+}

@@ -1,0 +1,54 @@
+/* ============================================================================
+ *  评论区样式（2026-10-01 重写）
+ * ----------------------------------------------------------------------------
+ *  目标：与参考博客（FlatPaper / homulilly.com）的评论区**一模一样**。
+ *  考察结论：参考站的 style.css 里 **没有任何 .tk-* 自定义规则**，
+ *  评论区外观就是 Twikoo SDK 注入的默认皮肤。
+ *  因此这里删掉了此前整套 Mizuki 风格皮肤（圆角卡片、主色按钮、输入框改色等），
+ *  只保留两段与本站强相关的功能性规则：
+ *    1) .card-base overflow —— Twikoo 表情面板 / 手账胶带不被卡片裁切；
+ *    2) OwO 表情面板尺寸 —— 2026-08-09 用户定稿的尺寸（1.5x 宽 / 56vh / 77px）。
+ * ========================================================================= */
+
+@reference "tailwindcss";
+
+/* 表情面板（OwO）在 card-base 内不被裁切；卡片自身也依赖 overflow 展示顶部胶带 */
+.card-base {
+  overflow: visible;
+}
+
+/* ---- 表情面板尺寸（OwO，2026-08-09 定稿） ----
+   1) 面板宽度 = 1.5 倍正文宽（.prose 65ch -> 97.5ch），移动端限视口
+   2) 可滑动区域限高 56vh，出现滚动条
+   3) 单个表情 77px
+------------------------------------------------ */
+
+/* 面板整体宽度 */
+#twikoo .OwO .OwO-body {
+  max-width: min(97.5ch, 96vw);
+}
+
+/* 可上下滑动的区域 */
+#twikoo .OwO .OwO-body .OwO-items {
+  max-height: 56vh;
+}
+
+/* 单个表情包图片放大 */
+#twikoo .OwO .OwO-body .OwO-items-image .OwO-item {
+  width: auto;
+  padding: 8px 10px;
+}
+#twikoo .OwO .OwO-body .OwO-items-image .OwO-item img {
+  width: 77px;
+  height: 77px;
+  max-width: none;
+  object-fit: contain;
+}
+
+/* 底部分类 tab 的图片图标，避免被裁切 */
+#twikoo .OwO .OwO-bar .OwO-packages li img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: middle;
+}

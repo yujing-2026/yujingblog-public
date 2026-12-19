@@ -1,0 +1,13 @@
+node=v26.13.1
+cwd=D:\codex\Blog\final
+micromark-util-character=2.1.1 @ D:\codex\Blog\final\node_modules\.pnpm\micromark-util-character@2.1.1\node_modules\micromark-util-character\package.json
+micromark-extension-directive=4.0.0 @ D:\codex\Blog\final\node_modules\.pnpm\micromark-extension-directive@4.0.0\node_modules\micromark-extension-directive\package.json
+remark-directive=4.0.0 @ D:\codex\Blog\final\node_modules\.pnpm\remark-directive@4.0.0\node_modules\remark-directive\package.json
+mdast-util-directive=3.2.1 @ D:\codex\Blog\final\node_modules\.pnpm\mdast-util-directive@3.2.1\node_modules\mdast-util-directive\package.json
+@astrojs/markdown-remark=7.4.0 @ D:\codex\Blog\final\node_modules\.pnpm\@astrojs+markdown-remark@7.4.0\node_modules\@astrojs\markdown-remark\package.json
+micromark=4.0.3 @ D:\codex\Blog\final\node_modules\.pnpm\micromark@4.0.3\node_modules\micromark\package.json
+unicodePunctuation('=')=true (expect true w/ 2.1.x)
+unicodePunctuation('_')=true (expect true)
+env: ENABLE_CONTENT_SYNC=(unset) CONTENT_DIR=(unset) CI=(unset)
+md-file: D:\codex\Blog\final\src\content\posts\推荐分享\lx-music-guide.md
+render-check: cards=2 raw-gh=0 len=14642

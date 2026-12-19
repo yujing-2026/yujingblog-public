@@ -1,0 +1,168 @@
+---
+import { FilterTabs } from "@components/atoms/filter-tabs";
+import { PageHeader } from "@components/features/page-header";
+import { TimelineCard } from "@components/features/timeline";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { Icon } from "astro-icon/components";
+
+import { siteConfig } from "../config";
+import { timelineData } from "../data/timeline";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+
+if (!siteConfig.featurePages.timeline) {
+	return Astro.redirect("/404/");
+}
+
+const types = ["education", "work", "project", "achievement"] as const;
+
+const getTypeIcon = (type: string) => {
+	switch (type) {
+		case "education":
+			return "lucide:graduation-cap";
+		case "work":
+			return "lucide:briefcase";
+		case "project":
+			return "lucide:code";
+		case "achievement":
+			return "lucide:trophy";
+		default:
+			return "lucide:layout-grid";
+	}
+};
+
+const getTypeText = (type: string) => {
+	switch (type) {
+		case "education":
+			return i18n(I18nKey.timelineEducation);
+		case "work":
+			return i18n(I18nKey.timelineWork);
+		case "project":
+			return i18n(I18nKey.timelineProject);
+		case "achievement":
+			return i18n(I18nKey.timelineAchievement);
+		default:
+			return type;
+	}
+};
+
+const filterTabs = [
+	{
+		value: "all",
+		label: i18n(I18nKey.friendsFilterAll),
+		icon: "lucide:layout-grid",
+		count: timelineData.length,
+	},
+	...types.map((type) => ({
+		value: type,
+		label: getTypeText(type),
+		icon: getTypeIcon(type),
+		count: timelineData.filter((item) => item.type === type).length,
+	})),
+];
+
+const title = i18n(I18nKey.timeline);
+const subtitle = i18n(I18nKey.timelineSubtitle);
+---
+
+<MainGridLayout title={title} description={subtitle}>
+	<script>
+		import("../scripts/right-sidebar-layout.js");
+		import { loadIconify } from "../utils/icon-loader";
+
+		loadIconify().catch((error) => {
+			console.error("Failed to load Iconify:", error);
+		});
+	</script>
+
+	<script is:inline src="/js/filter-tabs-handler.js"></script>
+
+	<div
+		class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32"
+	>
+		<div class="card-base z-10 px-6 sm:px-9 py-6 relative w-full">
+			<PageHeader title={title} subtitle={subtitle} />
+
+			<div class="mb-8">
+				<FilterTabs tabs={filterTabs} dataAttr="type" />
+			</div>
+
+			<div id="timeline-list" class="timeline-list">
+				{timelineData.map((item) => <TimelineCard item={item} />)}
+			</div>
+
+			<div id="no-results" class="hidden text-center py-16">
+				<Icon
+					name="lucide:search-x"
+					class="text-6xl text-black/15 dark:text-white/15 mb-4"
+				/>
+				<p class="text-black/40 dark:text-white/40 text-lg">
+					No matching items
+				</p>
+			</div>
+		</div>
+	</div>
+</MainGridLayout>
+
+<style>
+	.timeline-list {
+		position: relative;
+	}
+
+	.timeline-list::before {
+		content: "";
+		position: absolute;
+		left: 9px;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		background: var(--line-divider);
+		border-radius: 1px;
+	}
+
+
+	/* 修复：电脑端一行四个卡片 */
+	@media (min-width: 768px) {
+		#timeline-list {
+			display: grid !important;
+			grid-template-columns: repeat(4, 1fr) !important;
+			gap: 1.5rem !important;
+			max-width: 1200px !important;
+			margin: 0 auto !important;
+			padding: 0 1rem !important;
+		}
+		#timeline-list::before {
+			display: none !important;
+		}
+		.timeline-entry {
+			padding-left: 0 !important;
+			padding-bottom: 0 !important;
+		}
+		.timeline-node {
+			display: none !important;
+		}
+		.timeline-card {
+			height: 100% !important;
+		}
+	}
+
+	/* 修复：详情页居中 */
+	.modal-backdrop,
+	[data-modal-backdrop] {
+		display: flex !important;
+		align-items: center !important;
+		justify-content: center !important;
+	}
+
+	.modal-dialog,
+	[data-modal-dialog] {
+		position: relative !important;
+		margin: auto !important;
+		max-width: 90vw !important;
+		max-height: 90vh !important;
+		top: auto !important;
+		left: auto !important;
+		transform: none !important;
+	}
+
+</style>

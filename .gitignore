@@ -1,0 +1,40 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+.astro/
+.output/
+.vercel/
+.diagtmp/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# content repo clone (external, synced at build time)
+/content/
+
+# 私有内容仓的文章/页面说明只在构建时同步，不公开到站点源码仓
+/src/content/posts/
+/src/content/spec/
+
+# 早期误放在 public 下的文章源文件，同样属于私有内容
+/public/images/posts/*.md
+
+# logs / os
+*.log
+.DS_Store
+Thumbs.db
+
+# editor
+.vscode/
+.idea/
+
+# cache
+.cache/
+
+# 临时备份文件
+*.bak-*
