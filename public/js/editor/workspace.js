@@ -110,9 +110,11 @@
 
 		function show(text, warning) {
 			if (!status) return;
+			if (message.textContent === text && status.hidden === !text && status.classList.contains("warning") === !!warning) return;
 			status.hidden = !text;
 			status.classList.toggle("warning", !!warning);
 			message.textContent = text || "";
+			status.dispatchEvent(new Event("editor-draft-status", { bubbles: true }));
 		}
 		function flush() {
 			if (!timer || pending.get(key) !== session) return;
@@ -121,7 +123,7 @@
 			try {
 				localStorage.setItem(prefix + key, JSON.stringify(session.record));
 				var time = new Date(session.record.time).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-				show("草稿已保存到本机 · " + time + (privateEdit ? "（不含敏感字段）" : ""), privateEdit);
+				show("本机草稿 · " + time + " · 尚未暂存" + (privateEdit ? "（不含敏感字段）" : ""), privateEdit);
 			} catch (error) {
 				show("本机存储不可用，草稿仅在当前页面保留，请及时暂存并推送。", true);
 			}

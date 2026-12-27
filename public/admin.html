@@ -10,8 +10,8 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<meta name="robots" content="noindex" />
 	<title>记忆终端 · YuJing 的博客管理台</title>
-	<link rel="stylesheet" href="/js/editor/console.css?v=7" />
-	<link rel="stylesheet" href="/js/editor/workspace.css?v=3" />
+	<link rel="stylesheet" href="/js/editor/console.css?v=8" />
+	<link rel="stylesheet" href="/js/editor/workspace.css?v=4" />
 </head>
 <body>
 	<div class="app" inert>
@@ -49,8 +49,9 @@
 				<div class="crumb" id="crumb"><b>仪表盘</b></div>
 				<div class="topbar-sp"></div>
 
-				<button type="button" class="status" id="status" title="点击查看推送面板" style="display:none">
-					<span class="dot"></span><span id="statusText"></span>
+				<button type="button" class="btn btn-sm" id="shortcutsBtn" title="查看快捷键（?）" aria-label="查看快捷键" aria-haspopup="dialog">?</button>
+				<button type="button" class="status" id="status" title="查看暂存区（Ctrl / ⌘ + Shift + S）">
+					<span class="dot"></span><span id="statusText" role="status">暂无待推送</span>
 				</button>
 				<button class="btn btn-primary btn-sm" type="button" id="pushBtn" style="display:none">统一推送 (0)</button>
 
@@ -63,7 +64,7 @@
 				<section class="view on" id="v-dash"></section>
 				<section class="view" id="v-posts"></section>
 				<section class="view" id="v-diary"></section>
-				<section class="view" id="v-friends"></section>
+				<section class="view" id="v-friends" data-friend-ai-proxy=""></section>
 				<section class="view" id="v-projects"></section>
 				<section class="view" id="v-website"></section>
 				<section class="view" id="v-timeline"></section>
@@ -102,9 +103,25 @@
 		</div>
 	</div>
 
+	<dialog class="editor-dialog" id="shortcuts" aria-labelledby="shortcutTitle">
+		<form method="dialog">
+			<h2 id="shortcutTitle">编辑器快捷键</h2>
+			<dl class="key-list">
+				<dt>暂存当前编辑</dt><dd>Ctrl / ⌘ + S</dd>
+				<dt>查看暂存区</dt><dd>Ctrl / ⌘ + Shift + S</dd>
+				<dt>聚焦列表搜索</dt><dd>Ctrl / ⌘ + K 或 /</dd>
+				<dt>打开首条匹配</dt><dd>搜索框内 Enter</dd>
+				<dt>当前页新建</dt><dd>Alt + N</dd>
+				<dt>关闭浮层 / 清空筛选</dt><dd>Esc</dd>
+				<dt>快捷键帮助</dt><dd>?</dd>
+			</dl>
+			<div class="f-hint">草稿只保存在本机。暂存后需在暂存区确认推送，快捷键不会直接推送。</div>
+			<div class="editor-choices"><button class="primary" autofocus>关闭</button></div>
+		</form>
+	</dialog>
 	<div class="stage-mask" id="stageMask"></div>
 	<aside class="stage-panel" id="stagePanel" aria-label="暂存区推送面板" inert>
-		<div class="sp-head"><b>暂存区 · 待推送</b><span class="card-sub" style="margin-left:auto">合并为一次 commitTree</span><button class="btn btn-sm" type="button" data-sp-close>关闭</button></div>
+		<div class="sp-head"><b>暂存区 · 待推送</b><span class="card-sub" style="margin-left:auto">仅本页保留，刷新会丢失</span><button class="btn btn-sm" type="button" data-sp-close>关闭</button></div>
 		<div class="sp-list" id="spList"></div>
 		<div class="sp-foot"><button class="btn btn-primary" type="button" id="spPush">🚀 一键推送</button></div>
 	</aside>
@@ -112,13 +129,14 @@
 	<!-- 引擎脚本（defer 并行下载、按顺序执行，不阻塞 HTML 解析） -->
 	<script defer src="/js/editor/github.js?v=6"></script>
 	<script defer src="/js/editor/ts-io.js?v=4"></script>
-	<script defer src="/js/editor/workspace.js?v=2"></script>
+	<script defer src="/js/editor/workspace.js?v=3"></script>
 	<script defer src="/js/editor/md.js?v=5"></script>
 	<script defer src="/js/editor/markdown-it.min.js?v=1"></script>
-	<script defer src="/js/editor/schema.js?v=6"></script>
+	<script defer src="/js/editor/schema.js?v=7"></script>
+	<script defer src="/js/editor/friend-requests.js?v=1"></script>
 	<script defer src="/js/editor/form.js?v=5"></script>
 	<script defer src="/js/editor/upload.js?v=5"></script>
 	<script defer src="/js/editor/imgbed.js?v=5"></script>
-	<script defer src="/js/editor/console.js?v=16"></script>
+	<script defer src="/js/editor/console.js?v=17"></script>
 </body>
 </html>

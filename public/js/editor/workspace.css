@@ -53,13 +53,14 @@ button[aria-busy="true"]::before { content: "… "; }
 .ef-select-wrap .ef-select { flex: 1 1 140px; }
 .ef-btn { flex-shrink: 0; }
 @media (max-width: 640px) {
+	#v-dash { --dash-gap: 10px; --dash-inset: 12px; }
+	#v-dash .cmt-all { min-height: 40px; }
 	.editor-dialog { padding: 18px; }
 	.editor-choices button, .ef-btn, .btn { min-height: 40px; }
 	.editor-choices button { flex: 1 0 auto; }
 	.editor-draft { font-size: 12px; padding: 7px 9px; gap: 2px; }
 	.editor-draft button { min-height: 36px; }
 	.editor-dialog input, .ef-input, .ef-select, .inp, .tags input, .ef-body-cols .ef-body { font-size: 16px; }
-	body:has(#v-posts.on) #editorToast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }

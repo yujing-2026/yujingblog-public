@@ -384,12 +384,16 @@
 		return fetch(TWIKOO_URL, {
 			method: "POST", headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(Object.assign({ event: event }, data || {}, { envId: TWIKOO_URL })),
-		}).then(function (r) { return r.json(); });
+		}).then(function (response) {
+			if (!response.ok) throw new Error("Twikoo HTTP " + response.status);
+			return response.json();
+		});
 	}
-	function twikooRecent() {
-		if (CACHE.comments) return Promise.resolve(CACHE.comments);
+	function twikooRecent(refresh) {
+		if (!refresh && CACHE.comments) return Promise.resolve(CACHE.comments);
 		return twikoo("GET_RECENT_COMMENTS", { pageSize: 500, includeReply: true }).then(function (r) {
-			var list = (r.data || []).slice().sort(function (a, b) { return b.created - a.created; });
+			if (!Array.isArray(r?.data)) throw new Error("Twikoo 未返回评论列表");
+			var list = r.data.filter(Boolean).sort(function (a, b) { return b.created - a.created; });
 			CACHE.comments = list;
 			return list;
 		});
@@ -620,6 +624,7 @@ window.EditorAuthGate = {
 		if (pushing) { toast("推送中，请稍候"); return; }
 		if (!await UX.confirm("撤销「" + path + "」的暂存？未推送的这次修改会丢失。", "撤销暂存")) return;
 		delete STAGED[path];
+		if (!UX.hasStaged()) pushFailed = false;
 		clearTs({ path: path });
 		if (path.startsWith("content/posts/") && $("#postsCatList")) {
 			if (POSTS_STATE.sel === path && !UX.read(path)) loadView("posts", true);
@@ -641,11 +646,16 @@ window.EditorAuthGate = {
 		var n = Object.keys(STAGED).length;
 		var btn = $("#pushBtn"), st = $("#status");
 		$("#spPush").disabled = !n || pushing;
-		if (btn) { btn.style.display = n > 0 ? "" : "none"; btn.textContent = "统一推送 (" + n + ")"; }
+		if (btn) { btn.style.display = n > 0 ? "" : "none"; btn.textContent = "待推送 (" + n + ")"; }
 		if (st) {
-			st.style.display = n > 0 ? "" : "none";
-			st.className = "status s-staged";
-			$("#statusText").textContent = "已暂存 " + n + " 项";
+			var dirty = $(".view.on .editor-draft:not([hidden]), .view.on [data-review]");
+			var label = n ? "已暂存" : lastPush || "暂无待推送";
+			var state = n ? "staged" : "saved";
+			if (dirty) { label = "当前未暂存"; state = "draft"; }
+			if (pushFailed && n) { label = "推送失败"; state = "fail"; }
+			if (pushing) { label = "正在推送…"; state = "build"; }
+			st.className = "status s-" + state;
+			if ($("#statusText").textContent !== label) $("#statusText").textContent = label;
 		}
 	}
 	function renderStageList() {
@@ -657,7 +667,7 @@ window.EditorAuthGate = {
 			var it = STAGED[k];
 			var row = el("div", "sp-item");
 			row.innerHTML = '<span class="sp-tp">' + (it.del ? "删除" : (it.base64 ? "图片" : "写入")) + "</span>" +
-				'<span class="sp-nm" title="' + esc(k) + '">' + esc(k) + "</span>" +
+				'<span class="sp-nm" title="' + esc(k) + '">' + (it.label && it.label !== k ? esc(it.label) + '<br>' : '') + '<span class="card-sub">' + esc(k) + '</span></span>' +
 				'<span class="sp-tm num">' + (it.tm || "") + "</span>";
 			var rm = el("button", "btn btn-sm", "撤销");
 			rm.addEventListener("click", function () { unstage(k); });
@@ -700,12 +710,14 @@ window.EditorAuthGate = {
 		return head + " · 站点记录已是最新，等待 Vercel 构建";
 	}
 
-	var pushing = false;
+	var pushing = false, pushFailed = false, lastPush = "";
 	function pushAll() {
 		if (pushing) return;
 		var keys = Object.keys(STAGED);
 		if (!keys.length) { openStage(false); return; }
 		pushing = true;
+		pushFailed = false;
+		syncStageUI();
 		var batch = Object.assign({}, STAGED);
 		var changes = keys.map(function (k) {
 			var it = STAGED[k];
@@ -719,6 +731,7 @@ window.EditorAuthGate = {
 		GIT.commitTree(OWNER, REPO, BRANCH, changes, "chore(editor): 批量更新 " + keys.length + " 项")
 			.then(function (r) {
 				if (!r || !r.commitSha) throw new Error("未收到提交确认，暂存已保留");
+				lastPush = "已推送 " + pad(new Date().getHours()) + ":" + pad(new Date().getMinutes());
 				keys.forEach(function (path) { if (STAGED[path] === batch[path]) delete STAGED[path]; });
 				syncStageUI(); renderStageList(); renderBkDrafts(); openStage(false);
 				if (CACHE.posts) CACHE.posts = postsWithChanges(batch);
@@ -735,7 +748,7 @@ window.EditorAuthGate = {
 				if (current === "dash") renderDash();
 				else if (current === "release") loadView(current, true);
 			})
-			.catch(function (e) { toast("推送失败：" + e.message); })
+			.catch(function (e) { pushFailed = true; toast("推送失败，已保留暂存：" + e.message); })
 			.finally(function () { pushing = false; syncStageUI(); if (btn) btn.textContent = "🚀 一键推送"; });
 	}
 
@@ -876,11 +889,12 @@ window.EditorAuthGate = {
 		try { history.replaceState(null, "", "#/" + id); } catch (e) { }
 		syncSideUI();
 		loadView(id, force);
+		syncStageUI();
 	}
 	function loadView(id, force) {
 		var v = $("#v-" + id);
 		if (!v) return;
-		if (force) v.innerHTML = "";
+		if (force) { v.innerHTML = ""; syncStageUI(); }
 		if (v.innerHTML) return;
 		if (id === "dash") renderDash();
 		else if (id === "posts") renderPosts();
@@ -903,9 +917,47 @@ window.EditorAuthGate = {
 			'<div class="page-actions">' + (actionsHtml || "") + '</div></div>';
 	}
 	function saveBar(id) {
-		return '<div style="display:flex;gap:8px;margin-top:14px">' +
-			'<button class="btn btn-primary" type="button" data-save="' + id + '">💾 存入暂存区</button><div style="flex:1"></div>' +
+		return '<div class="edit-actions">' +
+			'<button class="btn btn-primary" type="button" title="暂存（Ctrl / ⌘ + S）" data-save="' + id + '">💾 存入暂存区</button>' +
 			'<button class="btn btn-danger" type="button" data-del="' + id + '">🗑 删除</button></div>';
+	}
+	function paneSwitch(label) {
+		return '<div class="m-switch seg"><button class="on" type="button" data-mpane="a">' + esc(label) + '列表</button>' +
+			'<button type="button" data-mpane="b" disabled>编辑面板</button><button type="button" data-msave hidden>暂存</button></div>';
+	}
+	function showPane(view, pane) {
+		var split = $("[data-panes]", view);
+		if (!split) return;
+		split.dataset.show = pane;
+		$$("[data-mpane]", view).forEach(function (button) {
+			button.classList.toggle("on", button.dataset.mpane === pane);
+			if (button.dataset.mpane === "b") button.disabled = !$("[data-save], #pfSave", view);
+		});
+		var mobileSave = $("[data-msave]", view);
+		mobileSave.hidden = pane !== "b";
+		mobileSave.textContent = $("[data-review]", view) ? "确认暂存" : "暂存";
+		if (view.classList.contains("on") && matchMedia("(max-width: 980px)").matches) split.scrollIntoView({ block: "start" });
+	}
+	function matchesQuery(text, query) {
+		var normalized = text.toLowerCase();
+		return query.trim().toLowerCase().split(/\s+/).every(function (word) { return normalized.includes(word); });
+	}
+	function tagValues(text) {
+		if (isImgSrc(text)) return [text.trim()];
+		return text.split(/[,，]/).map(function (tag) { return tag.trim(); }).filter(Boolean);
+	}
+	function listActions(row, label, edit, copy, remove) {
+		var actions = el("div", "list-actions");
+		[["编辑", edit], ["复制", copy], ["删除", remove]].forEach(function (action) {
+			var button = el("button", "", action[0]);
+			button.type = "button";
+			button.title = (action[0] === "复制" ? "复制为新条目：" : action[0] + "：") + label;
+			button.setAttribute("aria-label", button.title);
+			button.onclick = function (event) { event.stopPropagation(); action[1](); };
+			actions.appendChild(button);
+		});
+		row.appendChild(actions);
+		row.onclick = edit;
 	}
 	/* ================= 预览稿表单皮肤（form-grid / f / inp / tags / sw） ================= */
 	function fieldHtml(fd, val, idp) {
@@ -964,6 +1016,7 @@ window.EditorAuthGate = {
 			if (inp.dataset.fbound) return;
 			inp.dataset.fbound = "1";
 			var k = inp.getAttribute("data-fk");
+			if (k === "rss" || k === "siteurl") { inp.inputMode = "url"; inp.spellcheck = false; inp.autocapitalize = "off"; }
 			if (UX.sensitive.test(k)) { inp.type = "password"; inp.dataset.private = ""; }
 			var ev = (inp.tagName === "SELECT" || inp.type === "checkbox") ? "change" : "input";
 			inp.addEventListener(ev, function () {
@@ -991,14 +1044,17 @@ window.EditorAuthGate = {
 			});
 			if (inp) inp.addEventListener("input", function () {
 				data[k] = $$(".tag", box).map(function (tag) { return tag.textContent.replace(/×$/, "").trim(); });
-				if (inp.value.trim()) data[k].push(inp.value.trim());
+				data[k].push(...tagValues(inp.value));
 			});
 			if (inp) inp.addEventListener("keydown", function (e) {
 				if (!e.isComposing && e.key === "Enter" && inp.value.trim()) {
 					e.preventDefault();
-					var t = el("span", "tag"); t.innerHTML = esc(inp.value.trim()) + ' <b>×</b>';
-					if (isImgSrc(inp.value.trim())) t.setAttribute("data-img", "1");
-					box.insertBefore(t, inp); inp.value = ""; sync();
+					tagValues(inp.value).forEach(function (value) {
+						var chip = el("span", "tag"); chip.innerHTML = esc(value) + ' <b>×</b>';
+						if (isImgSrc(value)) chip.setAttribute("data-img", "1");
+						box.insertBefore(chip, inp);
+					});
+					inp.value = ""; sync();
 				}
 			});
 		});
@@ -1080,19 +1136,17 @@ function renderPosts() {
 	POSTS_STATE.sel = null;
 	setView("posts",
 		pageHead("post", "文章管理", '<span class="mono">content/posts/**/*.md</span> · <span id="postsCount">加载中…</span>',
-			'<button class="btn" type="button" id="postUpload">⬆ 上传 .md</button><button class="btn btn-primary" type="button" id="postNew">+ 新建文章</button>') +
+			'<button class="btn" type="button" id="postUpload">⬆ 上传 .md</button><button class="btn btn-primary" type="button" title="新建（Alt + N）" id="postNew">+ 新建文章</button>') +
 		'<div class="mode-banner" id="pfMode" hidden></div>' +
-		'<div class="m-switch seg" data-msplit><button class="on" type="button" data-mpane="a">📋 文章列表</button><button type="button" data-mpane="b">✎ 编辑面板</button></div>' +
+		paneSwitch("文章") +
 		'<div class="split" data-panes>' +
 		'<div class="card split-list">' +
-		'<div class="card-head" style="padding:10px 12px"><input class="inp" id="postsSearch" placeholder="搜索标题 / 标签…（实时过滤）" style="width:100%"></div>' +
-		'<div class="list-note" id="postsNote">按分类分组</div>' +
-		'<div class="toolbar" style="padding:8px 12px;border-bottom:1px solid var(--line-soft)">' +
-		'<div class="seg" data-sort="list"><button class="on" type="button" data-by="date">发布时间 ↓</button><button type="button" data-by="title">标题 A–Z</button></div>' +
-		'<div class="seg" data-filter="posts"><button class="on" type="button" data-f="all">全部</button><button type="button" data-f="draft">草稿</button><button type="button" data-f="pin">置顶</button></div>' +
+		'<div class="list-tools"><input class="inp" type="search" id="postsSearch" data-search aria-label="搜索文章" placeholder="标题 / 分类 / 标签 / 路径" title="搜索（Ctrl / ⌘ + K）">' +
+		'<div class="toolbar"><span class="card-sub" id="postsNote" role="status">按分类分组</span><button class="btn btn-sm" type="button" data-reset>重置</button></div>' +
+		'<div class="toolbar"><select class="inp" id="postsSort" aria-label="文章排序"><option value="date">最新发布</option><option value="title">标题 A–Z</option></select>' +
+		'<div class="seg" data-filter="posts"><button type="button" data-f="all">全部</button><button type="button" data-f="draft">草稿</button><button type="button" data-f="pin">置顶</button></div></div>' +
 		'</div><div class="cat-list" id="postsCatList"><div class="empty-block">加载中…</div></div></div>' +
-		'<div id="postPanel"><div class="card"><div class="card-body"><div class="empty-block">从左侧选择一篇文章，或点「+ 新建文章」</div></div></div></div></div>' +
-		'<div class="m-bar"><button class="btn btn-sm" type="button" data-pane-go="a">☰ 列表</button><button class="btn btn-primary btn-sm" type="button" data-msave>💾 存入暂存区</button></div>');
+		'<div id="postPanel"><div class="card"><div class="card-body"><div class="empty-block">选择一篇文章，或点「+ 新建文章」</div></div></div></div></div>');
 	var up = $("#postUpload");
 	if (up) up.addEventListener("click", function () {
 		var inp = document.createElement("input");
@@ -1107,26 +1161,30 @@ function renderPosts() {
 		inp.click();
 	});
 	$("#postNew").addEventListener("click", function () { newPostFromText("", null); });
-	$("#postsSearch").addEventListener("input", function () { POSTS_STATE.q = this.value.trim().toLowerCase(); renderPostsList(); });
-	$$('#v-posts [data-sort="list"] button').forEach(function (b) {
-		b.addEventListener("click", function () {
-			$$('#v-posts [data-sort="list"] button').forEach(function (x) { x.classList.remove("on"); });
-			b.classList.add("on");
-			POSTS_STATE.sort = b.getAttribute("data-by");
-			renderPostsList();
-		});
-	});
+	var search = $("#postsSearch"), sort = $("#postsSort");
+	search.value = POSTS_STATE.q;
+	sort.value = POSTS_STATE.sort;
+	function filterPosts() {
+		POSTS_STATE.q = search.value;
+		POSTS_STATE.sort = sort.value;
+		search.closest(".split-list").scrollTop = 0;
+		renderPostsList();
+	}
+	search.oninput = sort.onchange = filterPosts;
+	$("#v-posts [data-reset]").onclick = function () {
+		search.value = "";
+		POSTS_STATE.filter = "all";
+		sort.value = "date";
+		filterPosts();
+		search.focus();
+	};
 	$$('#v-posts [data-filter="posts"] button').forEach(function (b) {
 		b.addEventListener("click", function () {
-			$$('#v-posts [data-filter="posts"] button').forEach(function (x) { x.classList.remove("on"); });
-			b.classList.add("on");
 			POSTS_STATE.filter = b.getAttribute("data-f");
-			renderPostsList();
+			filterPosts();
 		});
 	});
 	/* .md / 图片拖拽统一由全局处理器接管（initGlobalDnd）：图片→图床→插入外链 */
-	$("[data-msave]").disabled = true;
-	$("[data-msave]").addEventListener("click", function () { if ($("#pfSave")) $("#pfSave").click(); });
 	loadPostsWithMeta().then(function (posts) {
 		renderPostsList();
 		if ($("#pfSave")) return;
@@ -1135,7 +1193,7 @@ function renderPosts() {
 			var record = UX.read(post.file.path);
 			if (record && (!latest || record.time > latest.time)) { latest = record; path = post.file.path; }
 		});
-		if (latest) openPost(path);
+		if (latest && !search.value && document.activeElement !== search) openPost(path);
 	}).catch(function (e) {
 		$("#postsCatList").innerHTML = '<div class="error-block">' + esc(e.message) + '</div>';
 	});
@@ -1145,13 +1203,21 @@ function postMatches(p) {
 	if (st.filter === "draft" && p.fm.draft !== true) return false;
 	if (st.filter === "pin" && !p.fm.pinned && !p.fm.featured) return false;
 	if (st.q) {
-		var hay = (String(p.fm.title || "") + " " + JSON.stringify(p.fm.tags || [])).toLowerCase();
-		if (hay.indexOf(st.q) < 0) return false;
+		var hay = [p.fm.title, p.fm.category || "未分类", p.fm.tags, p.fm.description, p.file.path, p.fm.published].join(" ");
+		if (!matchesQuery(hay, st.q)) return false;
 	}
 	return true;
 }
 function renderPostsList() {
+	$$("#v-posts [data-f]").forEach(function (button) {
+		var active = button.dataset.f === POSTS_STATE.filter;
+		button.classList.toggle("on", active);
+		button.setAttribute("aria-pressed", active);
+	});
+	$("#v-posts [data-reset]").disabled = !POSTS_STATE.q && POSTS_STATE.filter === "all" && POSTS_STATE.sort === "date";
+	if (!CACHE.posts) return;
 	var posts = postsWithChanges(STAGED);
+	var byPath = new Map(posts.map(function (post) { return [post.file.path, post]; }));
 	var cats = postCats(posts);
 	var keys = Object.keys(cats);
 	$("#postsCount").textContent = posts.length + " 篇 · " + keys.length + " 个分类";
@@ -1167,7 +1233,7 @@ function renderPostsList() {
 			'<button class="cat-head" type="button" aria-expanded="false"><span class="cat-caret"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px"><path d="M9 6l6 6-6 6"/></svg></span><i class="cat-dot" style="background:' + color + '"></i><span class="cat-nm">' + esc(c) + '</span><span class="cat-n num">' + items.length + ' 篇</span></button>' +
 			'<div class="cat-body">';
 		items.forEach(function (p) {
-			var date = String(p.fm.published || "").slice(0, 10);
+			var date = esc(String(p.fm.published || "").slice(0, 10));
 			var tags = (Array.isArray(p.fm.tags) ? p.fm.tags : []).map(function (t) { return '<span class="pill" style="padding:0 6px">' + esc(t) + "</span>"; }).join(" ");
 			var pin = (p.fm.pinned || p.fm.featured) ? '<span class="pill accent" style="padding:0 6px">置顶</span> ' : "";
 			var draft = p.fm.draft === true ? '<span class="pill warn" style="padding:0 6px">草稿</span> ' : "";
@@ -1177,11 +1243,12 @@ function renderPostsList() {
 	});
 	$("#postsCatList").innerHTML = html;
 	$("#postsEmpty").hidden = ci > 0;
-	$("#postsNote").innerHTML = '按分类分组 · <b class="num">' + keys.length + '</b> 类 <b class="num">' + posts.length + '</b> 篇';
+	var rows = $$("#postsCatList .list-item");
+	$("#postsNote").textContent = rows.length + " / " + posts.length + " 篇 · " + ci + " 个分类";
 	/* 展开状态：与预览稿一致用 .open 类；筛选/搜索激活时全部展开，清空后恢复记忆 */
 	var filtering = !!(POSTS_STATE.q || (POSTS_STATE.filter && POSTS_STATE.filter !== "all"));
-	$$("#postsCatList .cat-group").forEach(function (g) {
-		var on = filtering ? true : !!POSTS_STATE.catOpen[g.getAttribute("data-cat")];
+	$$("#postsCatList .cat-group").forEach(function (g, index) {
+		var on = filtering || (POSTS_STATE.catOpen[g.dataset.cat] ?? index === 0);
 		g.classList.toggle("open", on);
 		var h = g.querySelector(".cat-head");
 		if (h) h.setAttribute("aria-expanded", on ? "true" : "false");
@@ -1191,13 +1258,34 @@ function renderPostsList() {
 			var g = b.parentNode;
 			var on = g.classList.toggle("open");
 			b.setAttribute("aria-expanded", on ? "true" : "false");
-			POSTS_STATE.catOpen[g.getAttribute("data-cat")] = on;
+			if (!filtering) POSTS_STATE.catOpen[g.getAttribute("data-cat")] = on;
 		});
 	});
-	$$("#postsCatList .list-item").forEach(function (it) {
+	rows.forEach(function (it) {
+		var post = byPath.get(it.dataset.path);
 		it.classList.toggle("on", it.dataset.path === POSTS_STATE.sel);
-		it.addEventListener("click", function () { openPost(it.getAttribute("data-path")); });
+		listActions(it, post.fm.title || post.file.name, function () { openPost(it.dataset.path); }, function () { copyPost(post); }, function () { deletePost(post); });
 	});
+}
+async function copyPost(post) {
+	if (UX.read("posts:new")) {
+		if (!await UX.confirm("复制会替换未暂存的新文章草稿，继续吗？", "替换草稿")) return;
+		UX.draft("posts:new", {}).saved();
+	}
+	var fields = structuredClone(post.fm);
+	["id", "slug", "alias", "permalink", "updated", "aiSummary", "prevTitle", "prevSlug", "nextTitle", "nextSlug"].forEach(function (key) { delete fields[key]; });
+	Object.assign(fields, { title: (fields.title || post.file.name) + "（副本）", published: today(), draft: true, pinned: false, featured: false });
+	openPost(null, { data: fields, body: post.body });
+	$("#pfTitle").select();
+}
+async function deletePost(post) {
+	var path = post.file.path;
+	if (!await UX.confirm("删除文章「" + (post.fm.title || path) + "」及其本机草稿？推送后生效。")) return;
+	if (CACHE.posts.some(function (entry) { return entry.file.path === path; })) stageDelete(path, post.fm.title);
+	else { delete STAGED[path]; syncStageUI(); renderStageList(); }
+	UX.draft(path, {}).saved();
+	if (POSTS_STATE.sel === path) loadView("posts", true);
+	else renderPostsList();
 }
 function openPost(path, imported) {
 	var posts = postsWithChanges(STAGED);
@@ -1217,8 +1305,6 @@ function openPost(path, imported) {
 		draft.saved();
 		loadView("posts", true);
 	};
-	$("[data-msave]").disabled = false;
-	$('#v-posts [data-mpane="b"]').click();
 	POSTS_STATE.sel = path;
 	$$("#postsCatList .list-item").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-path") === path); });
 	var cats = [""].concat(Object.keys(postCats(posts)).filter(function (name) { return name !== "未分类"; }));
@@ -1246,7 +1332,8 @@ function openPost(path, imported) {
 		'<div class="md-preview markdown-content" id="pfPreview"></div></div>' +
 		'<div data-tabpanel="df" style="display:none"><div class="block"><div class="block-head">前后对比（只替换 frontmatter + 正文）</div><div class="row"><div class="row-k mono" style="font-size:12px;white-space:pre-wrap" id="pfDiff">（尚未修改）</div></div></div></div>' +
 		'</div></div>' +
-		'<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary" type="button" id="pfSave">💾 存入暂存区</button><div style="flex:1"></div><button class="btn btn-danger" type="button" id="pfDel">🗑 删除文章</button></div>';
+		'<div class="edit-actions"><button class="btn btn-primary" type="button" id="pfSave" title="暂存（Ctrl / ⌘ + S）">💾 存入暂存区</button><button class="btn btn-danger" type="button" id="pfDel">🗑 删除文章</button></div>';
+	showPane($("#v-posts"), "b");
 	$("#pfBody").value = draft.value.body;
 	if (!path) $("#pfDel").remove();
 	var category = $("#pfCat");
@@ -1275,7 +1362,7 @@ function openPost(path, imported) {
 			pinned: $("#pfPin").checked,
 		});
 		var partial = $("#pfTagsBox input").value.trim();
-		if (partial) fields.tags.push(partial);
+		if (partial) fields.tags.push(...tagValues(partial));
 		if ("featured" in fields) fields.featured = fields.pinned;
 		return fields;
 	}
@@ -1306,13 +1393,7 @@ function openPost(path, imported) {
 		});
 	});
 	$("#pfImgIns").addEventListener("click", function () { insertImgToTextarea($("#pfBody")); });
-	if (path) $("#pfDel").addEventListener("click", async function () {
-		if (!await UX.confirm("删除文章「" + (p.fm.title || path) + "」及其本机草稿？推送后生效。")) return;
-		if (CACHE.posts.some(function (entry) { return entry.file.path === path; })) stageDelete(path, p.fm.title);
-		else { delete STAGED[path]; syncStageUI(); renderStageList(); }
-		draft.saved();
-		loadView("posts", true);
-	});
+	if (path) $("#pfDel").onclick = function () { deletePost(p); };
 	$("#pfSave").addEventListener("click", function () {
 		var nf = fmVal();
 		if (!nf.title.trim() || !nf.published) { toast("请填写标题和发布日期"); return; }
@@ -1323,7 +1404,8 @@ function openPost(path, imported) {
 		draft.saved();
 		POSTS_STATE.catOpen[nf.category || "未分类"] = true;
 		renderPostsList();
-		openPost(target);
+		if (!path) openPost(target);
+		else p = { file: p.file, fm: nf, body: bodyVal() };
 	});
 }
 function renderMdPreview(mdText, target) {
@@ -1366,7 +1448,74 @@ async function newPostFromText(text, fromName) {
    —— 图片→图床（或相册）→ 插入外链；.md→笔记本批量导入 / 其他页新建文章。 */
 
 /* ================= 通用数据页（schema 驱动 · 预览稿皮肤） ================= */
-var DATA_SEL = {};
+var friendRequests = window.EditorFriendRequests;
+function bindFriendScan(view, getEntries, create) {
+	var scan = $("[data-scan]", view), results = $("[data-requests]", view);
+	var summary = $("summary", results), list = $(".request-list", results);
+	var report;
+	function existing() {
+		return new Set(getEntries().map(function (item) { return friendRequests.siteKey(item.siteurl); }).filter(Boolean));
+	}
+	function render() {
+		if (!report) return;
+		var added = existing();
+		summary.textContent = "扫描 " + report.total + " 条评论 · 识别到 " + report.rows.length + " 条申请";
+		$(".list-note", results).textContent = report.rows.length ? (report.note || "点击申请填入表单，核对并暂存后才会加入列表。") : "未找到友链申请，可稍后重新扫描。";
+		list.replaceChildren();
+		report.rows.forEach(function (row) {
+			var item = row.fields;
+			var button = el("button", "request-item");
+			button.type = "button";
+			button.disabled = added.has(friendRequests.siteKey(item.siteurl));
+			var info = el("span", "list-main");
+			info.append(el("strong", "list-t", (item.title || "名称待填") + " · " + (item.siteurl || "网址待填")), el("span", "list-s", row.text));
+			button.title = row.text;
+			button.append(info, el("span", "pill" + (button.disabled ? "" : " accent"), button.disabled ? "已添加" : "填入表单"));
+			button.onclick = async function () {
+				if (await create(item, row.text)) results.open = false;
+			};
+			list.appendChild(button);
+		});
+	}
+	scan.disabled = false;
+	scan.onclick = async function () {
+		scan.disabled = true;
+		scan.setAttribute("aria-busy", "true");
+		results.hidden = false;
+		results.open = true;
+		report = null;
+		list.replaceChildren();
+		summary.textContent = "正在扫描最近的 Twikoo 评论…";
+		$(".list-note", results).textContent = "仅识别申请，不会自动添加或推送。";
+		try {
+			var comments = await withTimeout(twikooRecent(true), 12000);
+			if (!comments) throw new Error();
+			report = await friendRequests.scan(comments, existing(), view.dataset.friendAiProxy);
+			render();
+		} catch (error) {
+			summary.textContent = "扫描失败";
+			$(".list-note", results).textContent = "暂时无法读取或识别评论，请稍后重试。";
+		} finally {
+			scan.disabled = false;
+			scan.removeAttribute("aria-busy");
+		}
+	};
+	return render;
+}
+function newDataItem(schema, entries) {
+	var item = {};
+	schema.fields.forEach(function (field) {
+		if (field.hidden) { if (field.key === "id") item.id = nextId(entries); return; }
+		if (field.default !== undefined) item[field.key] = structuredClone(field.default);
+		else if (field.type === "tags" || field.type === "object-list") item[field.key] = [];
+		else if (field.type === "select") item[field.key] = field.options[0].value ?? field.options[0];
+		else if (field.type === "date" && field.required) item[field.key] = today();
+		else if (field.type === "datetime" && field.required) item[field.key] = nowISO();
+		else if (field.type === "boolean") item[field.key] = false;
+		else if (!field.optional) item[field.key] = "";
+	});
+	return item;
+}
 function renderDataPage(id) {
 	var schema = window.getSchema(id);
 	if (!schema) return;
@@ -1375,40 +1524,191 @@ function renderDataPage(id) {
 		schema.itemLabel = "key";
 		schema.fields = [{ key: "key", label: "设备分类", required: true }, { key: "items", type: "object-list", label: "设备", itemFields: schema.fields }];
 	}
-	var v = $("#v-" + id);
-	v.innerHTML = pageHead(schema.icon || "db", schema.label,
-		'<span class="mono">' + esc(schema.path) + '</span>' + (schema.varName ? ' · varName <span class="mono">' + esc(schema.varName) + '</span>' : ""),
-		'<button class="btn btn-primary" type="button" id="dpAdd">+ 新增</button>') +
-		'<div class="split"><div class="card split-list"><div id="dpList"><div class="empty-block">加载中…</div></div></div>' +
-		'<div id="dpPanel"><div class="card"><div class="card-body"><div class="empty-block">从左侧选择一个条目，或点「+ 新增」</div></div></div></div></div>' +
-		'<div id="dpHint"></div>';
-	var add = $("#dpAdd", v);
-	add.disabled = true;
+	var view = $("#v-" + id), friends = id === "friends";
+	var empty = '<div class="card empty-block">选择条目编辑，或点「+ 新增」</div>';
+	view.innerHTML = pageHead(friends ? "friend" : schema.icon || "db", schema.label,
+		'<span class="mono">' + esc(schema.path) + '</span>',
+		(friends ? '<button class="btn" type="button" data-scan disabled>扫描评论区申请</button>' : '') +
+		'<button class="btn btn-primary" type="button" data-add disabled title="新增（Alt + N）">+ 新增</button>') +
+		(friends ? '<details class="card" data-requests hidden><summary aria-live="polite"></summary><div class="list-note"></div><div class="request-list"></div></details>' : '') +
+		paneSwitch(schema.label) + '<div class="split" data-panes><div class="card split-list">' +
+		'<div class="list-tools"><input class="inp" type="search" data-search aria-label="搜索' + esc(schema.label) + '" placeholder="' + (friends ? '名称 / 网址 / 标签 / RSS' : '搜索内容、分类、标签…') + '" title="搜索（Ctrl / ⌘ + K）">' +
+		'<div class="toolbar"><select class="inp" aria-label="筛选条目" data-filter hidden></select><span class="card-sub" data-count role="status"></span><button class="btn btn-sm" type="button" data-reset>重置</button></div></div>' +
+		'<div data-list><div class="empty-block">加载中…</div></div></div><div data-panel>' + empty + '</div></div>';
+	var add = $("[data-add]", view), panel = $("[data-panel]", view), list = $("[data-list]", view);
+	var search = $("[data-search]", view), filter = $("[data-filter]", view), reset = $("[data-reset]", view);
+	var facet = schema.fields.find(function (field) { return ["status", "category", "type", "tags", "categories"].includes(field.key); });
+	var entries, source, selected, refreshScan;
 	getTs(schema).then(function (ts) {
 		if (!add.isConnected) return;
-		var arr = schema.format === "ts-map" ? Object.keys(ts.value).map(function (key) { return { key: key, items: ts.value[key] }; }) : ts.value;
-		if (!Array.isArray(arr)) throw new Error("数据不是预期的列表");
+		source = ts.raw;
+		entries = schema.format === "ts-map" ? Object.keys(ts.value).map(function (key) { return { key: key, items: ts.value[key] }; }) : ts.value;
+		if (!Array.isArray(entries)) throw new Error("数据不是预期的列表");
 		add.disabled = false;
-		add.onclick = function () {
-			var item = {};
-			schema.fields.forEach(function (field) {
-				if (field.hidden) { if (field.key === "id") item.id = nextId(arr); return; }
-				if (field.type === "tags" || field.type === "object-list") item[field.key] = [];
-				else if (field.type === "select") item[field.key] = field.options[0].value ?? field.options[0];
-				else item[field.key] = field.type === "boolean" ? false : "";
-			});
-			if (schema.id === "diary") item.date = nowISO();
-			editDataItem(schema, ts, arr, item, -1);
-		};
-		renderDataList(schema, arr, ts);
-		if (UX.read(schema.path + ":new")) add.click();
+		add.onclick = function () { create(); };
+		if (friends) refreshScan = bindFriendScan(view, function () { return entries; }, create);
+		search.oninput = filter.onchange = function () { list.parentNode.scrollTop = 0; renderList(); };
+		reset.onclick = function () { search.value = filter.value = ""; search.oninput(); search.focus(); };
+		refreshList();
+		var queued = $("[data-queued]", view);
+		if (queued && current === id) queued.click();
+		else if (UX.read(schema.path + ":new")) add.click();
 	}).catch(function (e) {
-		$("#dpList", v).innerHTML = '<div class="error-block">' + esc(e.message) + '</div>';
+		list.innerHTML = '<div class="error-block">' + esc(e.message) + '</div>';
 	});
+	function categories(item) {
+		if (friends) return [item.rss ? "有 RSS" : "无 RSS"];
+		return facet ? [].concat(item[facet.key] || []).filter(Boolean) : [];
+	}
+	function refreshList() {
+		var previous = filter.value;
+		var options = new Set(entries.flatMap(categories));
+		filter.replaceChildren(new Option("全部" + (friends ? "订阅" : facet?.label || ""), ""));
+		options.forEach(function (option) { filter.add(new Option(option, option)); });
+		if (options.has(previous)) filter.value = previous;
+		filter.hidden = !options.size;
+		renderList();
+		if (refreshScan) refreshScan();
+	}
+	function renderList() {
+		var matches = entries.filter(function (item) {
+			if (filter.value && !categories(item).includes(filter.value)) return false;
+			return !search.value || matchesQuery(Object.values(item).join(" "), search.value);
+		});
+		if (id === "diary") matches.sort(function (first, second) { return String(second.date).localeCompare(String(first.date)); });
+		reset.disabled = !search.value && !filter.value;
+		$("[data-count]", view).textContent = matches.length + " / " + entries.length + " 条";
+		list.replaceChildren();
+		matches.forEach(function (item) {
+			var label = dataItemLabel(schema, item);
+			var row = el("div", "list-item" + (item === selected ? " on" : ""));
+			row.dataset.sel = "";
+			row.innerHTML = '<div class="list-thumb">' + dataItemThumb(schema, item) + '</div><div class="list-main"><div class="list-t" title="' + esc(label) + '">' + esc(label) + '</div><div class="list-s">' + dataItemSub(schema, item) + '</div></div>';
+			listActions(row, label, function () { edit(item); }, function () { create(item); }, function () { remove(item); });
+			list.appendChild(row);
+		});
+		if (!matches.length) list.appendChild(el("div", "empty-block", entries.length ? "没有匹配的条目，试试重置筛选。" : "暂无条目，点「+ 新增」开始。"));
+	}
+	async function create(seed, application) {
+		var key = schema.path + ":new";
+		if (seed && UX.read(key)) {
+			if (!await UX.confirm("已有未暂存的新增草稿，确认替换？", "替换草稿")) return false;
+			UX.draft(key, {}).saved();
+		}
+		var item = newDataItem(schema, entries);
+		if (seed) {
+			var copy = structuredClone(seed);
+			delete copy.id;
+			if (!application) {
+				if (id === "diary") delete copy.date;
+				else if (copy[schema.itemLabel]) copy[schema.itemLabel] += "（副本）";
+			}
+			Object.assign(item, copy);
+		}
+		edit(null, { initial: item, application: application, copied: !!seed && !application });
+		return true;
+	}
+	function draftKey(item) { return schema.path + ":" + (item ? UX.itemKey(item, entries) : "new"); }
+	function persist(next) {
+		var data = next;
+		if (schema.format === "ts-map") {
+			data = Object.fromEntries(next.map(function (entry) { return [entry.key.trim(), entry.items]; }));
+			if (Object.keys(data).length !== next.length || "" in data) { toast("分类名不能为空或重复"); return false; }
+		}
+		var content = TSIO.replace(source, schema.varName, data);
+		if (content == null) { toast("暂存失败：找不到数据段"); return false; }
+		stagePut(schema.path, content, schema.label);
+		source = content;
+		entries = next;
+		return true;
+	}
+	function closePanel() {
+		selected = null;
+		panel.innerHTML = empty;
+		showPane(view, "a");
+		syncStageUI();
+	}
+	async function remove(original) {
+		var label = dataItemLabel(schema, original);
+		if (!await UX.confirm("删除「" + label + "」" + (schema.format === "ts-map" ? "及其所有设备" : "") + "和对应本机草稿？推送后生效。")) return;
+		var key = draftKey(original);
+		if (!persist(entries.filter(function (item) { return item !== original; }))) return;
+		UX.draft(key, {}).saved();
+		if (selected === original) closePanel();
+		refreshList();
+	}
+	function edit(original, { initial, application, copied, afterSave } = {}) {
+		selected = original;
+		var draft = UX.draft(draftKey(original), structuredClone(original || initial));
+		var item = draft.value;
+		if (!original && initial.id != null && schema.fields.some(function (field) { return field.key === "id" && field.hidden; })) item.id = initial.id;
+		var heading = original ? dataItemLabel(schema, item) : application ? "新增友链 · 请核对申请" : "新增" + schema.label;
+		panel.innerHTML = '<div class="card"><div class="card-head"><h2 class="card-title">' + esc(heading) + '</h2>' +
+			(item.id !== undefined && item.id !== "" ? '<span class="pill">ID ' + esc(item.id) + '</span>' : '') +
+			'</div><div class="card-body" data-form>' + renderFields(schema.fields.filter(function (field) { return !["object-list", "pair"].includes(field.type); }), item) + '</div></div>' + saveBar(id);
+		var form = $("[data-form]", panel);
+		schema.fields.forEach(function (field) {
+			if (["object-list", "pair"].includes(field.type)) form.appendChild(window.EditorForm.renderField(field, item, function () { UX.changed(panel); }));
+		});
+		bindFields(form, item);
+		draft.bind(panel, function () { if (original) edit(original); else create(); });
+		if (copied) draft.changed(null, true);
+		var save = $("[data-save]", panel), del = $("[data-del]", panel);
+		if (application) {
+			save.textContent = "确认并暂存";
+			save.dataset.review = "";
+			var review = el("details", "request-review");
+			review.append(el("summary", "", "查看申请原文"), el("div", "", application));
+			form.prepend(review);
+		}
+		if (!original) del.textContent = "取消新增";
+		del.onclick = async function () {
+			if (original) return remove(original);
+			if (draft.record && !await UX.confirm("放弃新增条目的草稿？", "放弃新增")) return;
+			draft.saved(); closePanel();
+		};
+		function invalid(key, message) {
+			toast(message);
+			$('[data-fk="' + key + '"]', form)?.focus();
+		}
+		save.onclick = function () {
+			var missing = schema.fields.find(function (field) { return field.required && !String(item[field.key] ?? "").trim(); });
+			if (missing) return invalid(missing.key, "请填写" + missing.label);
+			var value = structuredClone(item);
+			if (friends) {
+				value.siteurl = friendRequests.webUrl(item.siteurl);
+				if (!value.siteurl) return invalid("siteurl", "请填写有效的 HTTP(S) 网址");
+				var site = friendRequests.siteKey(value.siteurl);
+				if (entries.some(function (entry) { return entry !== original && friendRequests.siteKey(entry.siteurl) === site; })) return invalid("siteurl", "此站点已添加，请勿重复添加");
+				if (value.rss !== original?.rss) {
+					if (value.rss?.trim()) {
+						value.rss = friendRequests.webUrl(value.rss);
+						if (!value.rss) return invalid("rss", "请填写有效的 RSS / Atom 网址，或留空");
+					} else delete value.rss;
+				}
+			}
+			if (value.id != null && entries.some(function (entry) { return entry !== original && entry.id === value.id; })) return invalid("id", "ID 已存在，请换一个");
+			var next = entries.slice();
+			if (original) next[entries.indexOf(original)] = value;
+			else next.push(value);
+			if (!persist(next)) return;
+			draft.saved();
+			var focused = document.activeElement?.dataset.fk;
+			edit(value, { afterSave: true });
+			refreshList();
+			if (focused) $('[data-fk="' + focused + '"]', panel)?.focus({ preventScroll: true });
+		};
+		if (!afterSave) {
+			renderList();
+			showPane(view, "b");
+		} else $("[data-msave]", view).textContent = "暂存";
+		syncStageUI();
+		if (!original && view.classList.contains("on")) $("input, textarea, select", form)?.focus();
+	}
 }
 function nextId(arr) {
 	var m = 0;
-	(arr || []).forEach(function (it) { if (it && it.id > m) m = it.id; });
+	(arr || []).forEach(function (it) { if (it && Number(it.id) > m) m = Number(it.id); });
 	return m + 1;
 }
 function dataItemLabel(schema, it) {
@@ -1417,8 +1717,8 @@ function dataItemLabel(schema, it) {
 	return it.id != null ? "条目 #" + it.id : (it.name || it.title || "条目");
 }
 function dataItemSub(schema, it) {
-	if (schema.id === "diary") return String(it.date || "");
-	if (schema.id === "friends") return String(it.url || "").replace(/^https?:\/\//, "");
+	if (schema.id === "diary") return esc(it.date || "");
+	if (schema.id === "friends") return (it.rss ? '<span class="pill accent">RSS</span> ' : '') + esc(String(it.siteurl || "").replace(/^https?:\/\//, ""));
 	if (schema.id === "projects") {
 		var st = it.status || "";
 		var cls = st === "completed" ? "ok" : st === "in-progress" ? "info" : "warn";
@@ -1429,79 +1729,13 @@ function dataItemSub(schema, it) {
 		var cls2 = st2 === "completed" ? "ok" : st2 === "watching" ? "info" : "warn";
 		return '<span class="pill ' + cls2 + '" style="padding:0 6px">' + esc(st2) + '</span> <span class="num">' + esc(it.rating || "") + '</span>';
 	}
-	if (schema.id === "website") return esc(String(it.url || "").replace(/^https?:\/\//, "")) + ' · <span class="pill" style="padding:0 6px">' + esc(it.category || "") + '</span>';
+	if (schema.id === "website") return esc(String(it.siteurl || "").replace(/^https?:\/\//, "")) + ' · <span class="pill" style="padding:0 6px">' + esc(it.category || "") + '</span>';
 	return esc(it.date || it.category || "");
 }
 function dataItemThumb(schema, it) {
-	if (schema.id === "friends" && it.name) return esc(String(it.name).slice(0, 1));
+	if (schema.id === "friends" && it.title) return esc(String(it.title).slice(0, 1));
 	if (schema.id === "diary") return it.mood ? esc(it.mood.slice(0, 2)) : "🌙";
 	return "📄";
-}
-function renderDataList(schema, arr, ts) {
-	var box = $("#dpList", $("#v-" + (schema.__id || schema.id)) || document);
-	box.innerHTML = "";
-	/* 「动态管理」按时间倒序 —— 内容仓 diary.ts 里新条目是追加在文件末尾的，
-	   不做排序就会把最新的几条压到列表最底部（2026-10-05 修复）。 */
-	var list = arr;
-	if (schema && schema.id === "diary") {
-		list = arr.slice().sort(function (a, b) {
-			return String((b && b.date) || "").localeCompare(String((a && a.date) || ""));
-		});
-	}
-	list.forEach(function (it, i) {
-		var row = el("div", "list-item" + (DATA_SEL[schema.id] === i ? " on" : ""));
-		row.setAttribute("data-sel", "");
-		row.setAttribute("data-i", i);
-		row.innerHTML = '<div class="list-thumb">' + dataItemThumb(schema, it) + '</div><div class="list-main"><div class="list-t">' + esc(dataItemLabel(schema, it)) + '</div><div class="list-s">' + dataItemSub(schema, it) + '</div></div>';
-		row.addEventListener("click", function () { editDataItem(schema, ts, arr, it, i); });
-		box.appendChild(row);
-	});
-	if (!arr.length) box.innerHTML = '<div class="empty-block">暂无条目，点右上角「+ 新增」</div>';
-}
-function editDataItem(schema, ts, arr, original, idx) {
-	var isNew = idx < 0;
-	var key = isNew ? "new" : UX.itemKey(original, arr);
-	var draft = UX.draft(schema.path + ":" + key, structuredClone(original));
-	var item = draft.value;
-	if (isNew && original.id != null && schema.fields.some(function (field) { return field.key === "id" && field.hidden; })) item.id = original.id;
-	var vw = $("#v-" + (schema.__id || schema.id)) || document;
-	DATA_SEL[schema.id] = idx;
-	$$("#dpList .list-item", vw).forEach(function (x) { x.classList.toggle("on", Number(x.getAttribute("data-i")) === idx); });
-	var panel = $("#dpPanel", vw);
-	panel.innerHTML = '<div class="card"><div class="card-head"><h2 class="card-title">' + (isNew ? "新增" : esc(dataItemLabel(schema, item))) + '</h2><span class="pill">ts-array</span>' +
-		(schema.id === "diary" ? '<span class="card-sub" style="margin-left:auto">隐藏 id 自动自增</span>' : (item.id != null ? '<span class="card-sub" style="margin-left:auto">id <span class="num">' + item.id + '</span>（隐藏）</span>' : '')) +
-		'</div><div class="card-body" id="dpForm">' + renderFields(schema.fields.filter(function (field) { return !["object-list", "pair"].includes(field.type); }), item) + '</div></div>' + saveBar(schema.id);
-	schema.fields.forEach(function (field) {
-		if (["object-list", "pair"].includes(field.type)) $("#dpForm", vw).appendChild(window.EditorForm.renderField(field, item, function () { UX.changed(panel); }));
-	});
-	bindFields($("#dpForm", vw), item);
-	draft.bind(panel, function () { editDataItem(schema, ts, arr, original, idx); });
-	function save(remove) {
-		var entries = arr.slice();
-		if (remove) entries.splice(arr.indexOf(original), 1);
-		else if (isNew) entries.push(item);
-		else entries[arr.indexOf(original)] = item;
-		var data = entries;
-		if (schema.format === "ts-map") {
-			data = Object.fromEntries(entries.map(function (entry) { return [entry.key.trim(), entry.items]; }));
-			if (Object.keys(data).length !== entries.length || "" in data) { toast("分类名不能为空或重复"); return; }
-		}
-		var content = TSIO.replace(ts.raw, schema.varName, data);
-		if (content == null) { toast("暂存失败：找不到数据段"); return; }
-		stagePut(schema.path, content, schema.label);
-		draft.saved();
-		loadView(schema.id, true);
-	}
-	$("[data-save]", panel).onclick = function () { save(false); };
-	var del = $("[data-del]", panel);
-	if (isNew) del.textContent = "取消新增";
-	del.onclick = async function () {
-		if (isNew) {
-			if (draft.record && !await UX.confirm("放弃新增条目的草稿？", "放弃新增")) return;
-			draft.saved(); loadView(schema.id, true); return;
-		}
-		if (await UX.confirm("删除「" + dataItemLabel(schema, original) + "」" + (schema.format === "ts-map" ? "及其所有设备" : "") + "？推送后生效。")) save(true);
-	};
 }
 
 /* ================= 关于页面（md-file） ================= */
@@ -2572,7 +2806,7 @@ function skDonutCard() {
 			+ '<i class="sk" style="flex:0 0 34px;height:12px"></i></li>';
 	}
 	return '<div class="card don-card"><div class="card-head"><h2 class="card-title">站点储存分布</h2>' +
-		'<span class="card-sub" style="margin-left:auto">正在统计两个仓库…</span></div>' +
+		'<span class="card-sub">正在统计两个仓库…</span></div>' +
 		'<div class="card-body don-body"><div class="sk sk-ring"></div><ul class="don-legend">' + rows + '</ul></div></div>';
 }
 function skTrend() {
@@ -2588,13 +2822,13 @@ function skList(n) {
 	}
 	return '<div class="sk-list">' + out + "</div>";
 }
-function kpiFrame(key, icon, tint, k, act) {
-	return '<div class="card kpi' + (act ? " kpi-act" : "") + '"' + (act ? ' data-kpi="' + key + '" role="button" tabindex="0"' : "") + ">" +
+function kpiFrame(key, icon, tint, k) {
+	return '<div class="card kpi kpi-act" data-kpi="' + key + '" role="button" tabindex="0">' +
 		'<div class="kpi-ic ' + tint + '">' + icon + "</div>" +
-		'<div class="kpi-bd"><div class="kpi-k">' + k + '</div><div class="kpi-v num" id="kpi-' + key + '">…</div>' +
+		'<div class="kpi-k">' + k + '</div><div class="kpi-v num" id="kpi-' + key + '">…</div>' +
 		'<div class="kpi-d" id="kpid-' + key + '"></div>' +
-		(act ? '<div class="kpi-go">' + (key === "post" ? "点击新建 / 拖入 .md" : "点击新建动态") + "</div>" : "") +
-		"</div></div>";
+		'<div class="kpi-go">查看列表</div>' +
+		"</div>";
 }
 function trendChartHtml(series) {
 	/* 结构 1:1 对齐预览稿仪表盘趋势图：虚线网格(y=8/83/158) + 渐变面积 + 描线 + HTML 定位圆点 */
@@ -2632,9 +2866,9 @@ function trendChartHtml(series) {
 		'<path d="' + line + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
 		"</svg>" +
 		'<i class="cm-dot" style="left:' + pctx(px) + ";top:" + pct(py) + '"></i>' +
-		'<span class="cm-lb" style="left:' + pctx(px) + ";top:" + pct(py) + '">峰值 ' + esc(dates[peakI].slice(5)) + " · " + vals[peakI] + "</span>" +
+		'<span class="cm-lb" style="--peak-x:' + pctx(px) + ";top:" + pct(py) + '">峰值 ' + esc(dates[peakI].slice(5)) + " · " + vals[peakI] + "</span>" +
 		dots +
-		"</div></div></div>" +
+		"</div></div>" +
 		'<div class="chart-xaxis">' + (function () {
 			var out = [];
 			for (var k = 0; k < 6; k++) {
@@ -2642,11 +2876,11 @@ function trendChartHtml(series) {
 				out.push("<span>" + esc(dates[idx].slice(5)) + "</span>");
 			}
 			return out.join("");
-		})() + "</div>" +
-		'<div class="chart-foot">近 ' + n + " 天 · 合计 <b class=\"num\">" + total.toLocaleString() + "</b> 次浏览 · 峰值 <b class=\"num\">" + vals[peakI] + "</b>（" + esc(dates[peakI].slice(5)) + "）</div>";
+		})() + "</div></div>" +
+		'<div class="chart-foot">近 ' + n + " 天 · 合计 <b class=\"num\">" + total.toLocaleString() + "</b> 次浏览 · <span>峰值 <b class=\"num\">" + vals[peakI] + "</b>（" + esc(dates[peakI].slice(5)) + "）</span></div>";
 }
 function donutHtml(id) {
-	return '<div class="card don-card" id="' + id + '"><div class="card-head"><h2 class="card-title">站点储存分布</h2><span class="card-sub" style="margin-left:auto">内容仓 + 站点仓 · 点仓库 / 目录可下钻</span></div>' +
+	return '<div class="card don-card" id="' + id + '"><div class="card-head"><h2 class="card-title">站点储存分布</h2><span class="card-sub">内容仓 + 站点仓 · 点仓库 / 目录可下钻</span></div>' +
 		'<div class="card-body don-body" data-donut>' +
 		'<div class="donut"><svg viewBox="0 0 150 150"><g transform="rotate(-90 75 75)"></g></svg><div class="don-center"></div></div>' +
 		'<ul class="don-legend"></ul>' +
@@ -2789,19 +3023,31 @@ function commitRowHtml(c) {
 }
 function renderDash() {
 	setView("dash",
-		'<div class="page-head greet"><div><h1 class="page-title greet-title">欢迎回来，YuJing <span class="greet-emoji">👋</span></h1><p class="page-desc">今天是分享知识的好时光。</p></div>' +
-		'<div class="page-actions"><span class="muted2" style="font-size:12px">数据实时拉取 · ' + today() + '</span><button class="btn btn-icon" type="button" id="dashRefresh" title="刷新数据">' + svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>') + '</button></div></div>' +
-		'<div class="stat-row">' +
+		'<div class="page-head greet"><h1 class="page-title greet-title">欢迎回来，YuJing <span class="greet-emoji">👋</span></h1>' +
+		'<div class="page-desc toolbar"><button class="btn btn-primary" type="button" id="dashWrite">+ 写文章</button>' +
+		'<button class="btn" type="button" data-quick="diary">+ 写动态</button><button class="btn" type="button" data-quick="friends">扫描友链申请</button></div>' +
+		'<span class="dash-date muted2 num">数据实时拉取 · ' + today() + '</span><button class="btn btn-icon" type="button" id="dashRefresh" title="刷新数据">' + svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>') + '</button></div>' +
+		'<div class="dash-kpis">' +
 		kpiFrame("post", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h11l5 5v11H4z"/><path d="M15 4v5h5"/><path d="M8.5 13h7M8.5 16.5h4.5"/></svg>', "kpi-purple", "文章总数", true) +
 		kpiFrame("diary", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8.5h6M9 12h6M9 15.5h4"/></svg>', "kpi-green", "动态条数", true) +
 		kpiFrame("friend", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.1-2.1a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.1 2.1a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>', "kpi-blue", "友链总数") +
 		kpiFrame("cmt", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-2.8-.4L3 21l1.5-4.4A8.4 8.4 0 0 1 3.6 11.5a8.4 8.4 0 0 1 8.4-8.4h.6a8.4 8.4 0 0 1 8.4 8.4z"/></svg>', "kpi-orange", "评论总数") +
 		"</div>" +
 		'<div class="dash-top">' +
-		'<div class="card"><div class="card-head"><h2 class="card-title">站点流量统计</h2><span class="card-sub" style="margin-left:auto">近 31 天 · Umami 分享 API</span></div><div class="card-body trend-body" id="dashTrend">' + skTrend() + '</div></div>' +
+		'<div class="card"><div class="card-head"><h2 class="card-title">站点流量统计</h2><span class="card-sub">近 31 天 · Umami 分享 API</span></div><div class="card-body trend-body" id="dashTrend">' + skTrend() + '</div></div>' +
 		'<div id="dashDonut">' + skDonutCard() + "</div></div>" +
-		'<div class="dash-2col" style="margin-top:14px"><div><div class="card"><div class="card-head"><h2 class="card-title">最新评论</h2><button class="cmt-all" type="button" id="cmtAllBtn">查看全部</button></div><div class="cmt-list" id="dashCmts">' + skList(4) + '</div></div></div>' +
-		'<div><div class="card"><div class="card-head"><h2 class="card-title">最近提交</h2><button class="cmt-all" type="button" id="depAllBtn" title="打开 Vercel 构建历史">查看全部</button></div><div id="dashCommits">' + skList(3) + '</div></div></div></div>');
+		'<div class="dash-2col"><div class="card"><div class="card-head"><h2 class="card-title">最新评论</h2><button class="cmt-all" type="button" id="cmtAllBtn">查看全部</button></div><div class="cmt-list" id="dashCmts">' + skList(4) + '</div></div>' +
+		'<div class="card"><div class="card-head"><h2 class="card-title">最近提交</h2><button class="cmt-all" type="button" id="depAllBtn" title="打开 Vercel 构建历史">查看全部</button></div><div id="dashCommits">' + skList(3) + '</div></div></div>');
+	$("#dashWrite").onclick = function () { newPostFromText("", null); };
+	$$("[data-quick]").forEach(function (button) {
+		button.onclick = function () {
+			var id = button.dataset.quick;
+			go(id);
+			var action = $(id === "friends" ? "[data-scan]" : "[data-add]", $("#v-" + id));
+			if (action.disabled && !action.hasAttribute("aria-busy")) action.dataset.queued = "";
+			else action.click();
+		};
+	});
 	$("#dashRefresh").addEventListener("click", function () { CACHE.posts = null; CACHE.comments = null; Object.keys(CACHE).forEach(function (k) { if (k.indexOf("ts:") === 0) delete CACHE[k]; }); renderDash(); });
 	$("#cmtAllBtn").addEventListener("click", function () { go("comments"); });
 	$("#depAllBtn").addEventListener("click", function () { window.open("https://vercel.com/yujing/~/deployments", "_blank", "noopener"); });
@@ -2858,8 +3104,7 @@ function renderDash() {
 document.addEventListener("click", async function (e) {
 	var k = e.target.closest(".kpi-act");
 	if (k && current === "dash") {
-		if (k.getAttribute("data-kpi") === "post") go("posts");
-		else go("diary");
+		go({ post: "posts", diary: "diary", friend: "friends", cmt: "comments" }[k.dataset.kpi]);
 		return;
 	}
 	var back = e.target.closest("[data-don-back]");
@@ -3178,6 +3423,56 @@ function renderBkDrafts() {
 }
 
 /* ================= 启动 ================= */
+function saveCurrent() {
+	var save = $("[data-save], #pfSave, #abSave, #alSave, #nbSave, #setSave", $(".view.on"));
+	if (!save || save.disabled || !save.getClientRects().length) { toast("请先打开要暂存的编辑面板"); return; }
+	save.click();
+}
+function editorShortcut(event) {
+	if (event.defaultPrevented || event.isComposing || $("dialog[open], .lbx.on") || $("#login").style.display !== "none") return;
+	var key = event.key.toLowerCase(), command = event.ctrlKey || event.metaKey;
+	var view = $(".view.on");
+	if (key === "escape" && $("#stagePanel.on")) { openStage(false); return; }
+	if (key === "escape" && document.documentElement.hasAttribute("data-drawer")) { document.documentElement.removeAttribute("data-drawer"); return; }
+	if ($("#stagePanel.on") || $(".app").inert || document.documentElement.hasAttribute("data-drawer")) return;
+	var typing = event.target.isContentEditable || event.target.matches?.("input, textarea, select");
+	var search = $("[data-search], #cfSearch", view);
+	if (command && !event.altKey && key === "s") {
+		event.preventDefault();
+		if (event.repeat) return;
+		if (event.shiftKey) openStage(true);
+		else saveCurrent();
+	} else if (!event.altKey && ((command && !event.shiftKey && key === "k") || (!command && !typing && key === "/"))) {
+		event.preventDefault();
+		if (!search) { go("posts"); view = $("#v-posts"); search = $("#postsSearch"); }
+		showPane(view, "a");
+		search.select();
+		search.focus();
+	} else if (!command && !event.altKey && !typing && key === "?") {
+		event.preventDefault();
+		$("#shortcuts").showModal();
+	} else if (event.altKey && !command && !event.shiftKey && event.code === "KeyN") {
+		var add = $("[data-add], #postNew, #nbAdd, #alNew", view);
+		if (add && !event.repeat) { event.preventDefault(); add.click(); }
+	} else if ((key === "enter" || key === " ") && event.target.matches?.(".kpi-act")) {
+		event.preventDefault();
+		event.target.click();
+	} else if (search && (event.target === search || event.target.closest?.(".list-tools")) && !command && !event.altKey) {
+		if (key === "escape") {
+			event.preventDefault();
+			var reset = $("[data-reset]", view);
+			if (reset && !reset.disabled) reset.click();
+			else if (search.value) setFieldValue(search, "");
+			else search.blur();
+		} else if (key === "enter" && event.target === search && search.hasAttribute("data-search")) {
+			event.preventDefault();
+			var first = $("[data-list] .list-item, .cat-group.open .list-item", view);
+			if (!first) return;
+			first.click();
+			$("[data-panel] .inp, #pfTitle", view)?.focus();
+		}
+	}
+}
 function boot() {
 	applyBlogLook();
 	renderNav();
@@ -3197,16 +3492,11 @@ function boot() {
 	});
 	$("#burger").addEventListener("click", function () { document.documentElement.setAttribute("data-drawer", "open"); });
 	$("#scrim").addEventListener("click", function () { document.documentElement.removeAttribute("data-drawer"); });
-	document.addEventListener("keydown", function (e) {
-		if ($("dialog[open]") || $("#login").style.display !== "none") return;
-		if (e.key === "Escape") document.documentElement.removeAttribute("data-drawer");
-		if (e.key === "Escape") openStage(false);
-		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-			e.preventDefault();
-			var save = $("[data-save], #pfSave, #abSave, #alSave, #nbSave, #setSave", $(".view.on"));
-			if (save && !e.repeat) save.click();
-		}
-	});
+	$("#shortcutsBtn").onclick = function () { $("#shortcuts").showModal(); };
+	document.addEventListener("keydown", editorShortcut);
+	document.addEventListener("editor-draft-status", syncStageUI);
+	syncStageUI();
+	renderStageList();
 	$("#nav").addEventListener("click", function (e) {
 		if (document.documentElement.getAttribute("data-side") === "collapsed") {
 			var hc = e.target.closest(".nav-group-head");
@@ -3231,23 +3521,9 @@ function boot() {
 	$("#spPush").addEventListener("click", pushAll);
 	/* 窄屏分面板切换（列表/编辑） */
 	document.addEventListener("click", function (e) {
-		var sw = e.target.closest("[data-mpane]");
-		if (sw) {
-			var box = sw.closest(".m-switch");
-			$$("button", box).forEach(function (x) { x.classList.toggle("on", x === sw); });
-			var pane = sw.getAttribute("data-mpane");
-			var split = box.parentNode.querySelector("[data-panes]") || document.querySelector("[data-panes]");
-			if (split) split.setAttribute("data-show", pane);
-			return;
-		}
-		var pg = e.target.closest("[data-pane-go]");
-		if (pg) {
-			var pane2 = pg.getAttribute("data-pane-go");
-			var msw = pg.closest(".view").querySelector(".m-switch");
-			if (msw) $$("button", msw).forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-mpane") === pane2); });
-			var sp = pg.closest(".view").querySelector("[data-panes]");
-			if (sp) sp.setAttribute("data-show", pane2);
-		}
+		var button = e.target.closest("[data-mpane]");
+		if (button) showPane(button.closest(".view"), button.dataset.mpane);
+		if (e.target.closest("[data-msave]")) saveCurrent();
 	});
 	var initId = (location.hash.match(/#\/(\w+)/) || [])[1];
 	if (!TITLES[initId]) initId = "dash";
