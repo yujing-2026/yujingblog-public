@@ -175,6 +175,10 @@ module.exports = async function handler(req, res) {
     return json(res, 502, { ok: false, error: "GitHub 返回内容无法解析" });
   }
 
+  if (!data || typeof data.full_name !== "string" || typeof data.private !== "boolean") {
+    return json(res, 502, { ok: false, error: "GitHub 返回内容无法解析" });
+  }
+
   // 私有仓库不对外暴露
   if (data && data.private === true) {
     return json(res, 404, { ok: false, error: "仓库不存在或不可见" });

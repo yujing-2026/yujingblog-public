@@ -44,7 +44,7 @@ function sign(exp) {
 }
 
 function verifyToken(token) {
-  if (!token) return false;
+  if (!process.env.EDITOR_PASSWORD || !token) return false;
   const i = token.indexOf(".");
   if (i <= 0) return false;
 
@@ -105,7 +105,8 @@ function readPathParam(req) {
 
 /** v3 白名单：按仓库 + 方法收口 */
 function checkAllowed(p, method) {
-  if (p.indexOf("..") !== -1) return false; // 路径穿越防护
+  if (/[\\#\x00-\x1f]|%(?:2f|5c)/i.test(p)) return false;
+  if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(p)) return false;
   const contentPrefix = "/repos/" + OWNER + "/" + CONTENT_REPO + "/";
   const sitePrefix = "/repos/" + OWNER + "/" + SITE_REPO + "/";
   const contentExact = "/repos/" + OWNER + "/" + CONTENT_REPO;
@@ -186,20 +187,20 @@ module.exports = async function handler(req, res) {
 
   const init = { method: method, headers: headers };
 
-  if (method !== "GET") {
-    const body = await readRequestBody(req);
-    headers["Content-Type"] = "application/json";
-    init.body = body === null || body === undefined ? "{}" : body;
-  }
-
   let upstream;
+  let text;
   try {
+    if (method !== "GET") {
+      const body = await readRequestBody(req);
+      headers["Content-Type"] = "application/json";
+      init.body = body === null || body === undefined ? "{}" : body;
+    }
     upstream = await fetch(GH_API + path + search, init);
+    text = await upstream.text();
   } catch (e) {
     return json(res, 502, { message: "连接 GitHub 失败：" + (e && e.message ? e.message : "unknown") });
   }
 
-  const text = await upstream.text();
   res.statusCode = upstream.status;
 
   // 内容仓写成功 → 立刻在站点仓打一次 content-sha.txt 镜像提交。

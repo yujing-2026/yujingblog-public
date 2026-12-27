@@ -18,6 +18,7 @@
  * 注意：CommonJS（同 api/chat.js 顶部注释原因）。
  */
 
+const { isAuthed } = require("./editor-auth");
 const CFBED_BASE = (process.env.CFBED_BASE || "https://cfbed.sanyue.de").replace(/\/$/, "");
 
 function json(res, status, payload) {
@@ -48,6 +49,10 @@ function authHeaders() {
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+
+  if (!isAuthed(req)) {
+    return json(res, 401, { ok: false, error: "未登录或登录已过期，请重新输入编辑密码" });
+  }
 
   const token = process.env.CFBED_TOKEN || "";
   if (!token) {
@@ -120,11 +125,12 @@ module.exports = async function handler(req, res) {
       let total = null;
       try {
         const j = JSON.parse(text);
-        files = Array.isArray(j) ? j : (j.files || j.data || []);
+        const entries = Array.isArray(j) ? j : (j?.files ?? j?.data);
+        if (!Array.isArray(entries)) throw new Error();
         if (j && j.totalCount != null) total = j.totalCount;
         else if (j && j.total != null) total = j.total;
         /* 归一化：补 url / size / ts，前端不用关心上游结构 */
-        files = files.map(function (f) {
+        files = entries.filter(Boolean).map(function (f) {
           const name = f && f.name ? String(f.name) : "";
           const md = (f && f.metadata) || {};
           let url = f && f.url ? String(f.url) : "";
@@ -139,7 +145,9 @@ module.exports = async function handler(req, res) {
             h: md.Height || null,
           };
         });
-      } catch (e) { /* 保持空 */ }
+      } catch (e) {
+        return json(res, 502, { ok: false, error: "图床响应无法解析" });
+      }
       return json(res, 200, { ok: true, files: files, total: total });
     }
 

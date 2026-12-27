@@ -30,17 +30,15 @@ function sign(exp) {
 }
 
 function verifyToken(token) {
-  if (!token) return false;
+  if (!process.env.EDITOR_PASSWORD || !token) return false;
   const i = token.indexOf(".");
   if (i <= 0) return false;
   const exp = Number(token.slice(0, i));
   const sig = token.slice(i + 1);
   if (!Number.isFinite(exp) || exp <= Date.now()) return false;
-  // Node.js 24: timingSafeEqual requires Buffer/TypedArray, not base64url strings.
-  // Compare as strings (constant-time comparison not needed here; tokens are short-lived HMACs)
-  const expect = sign(exp);
-  if (sig.length !== expect.length) return false;
-  return sig === expect;
+  const expect = Buffer.from(sign(exp));
+  const actual = Buffer.from(sig);
+  return actual.length === expect.length && crypto.timingSafeEqual(actual, expect);
 }
 
 function parseCookies(header) {
@@ -70,8 +68,8 @@ module.exports = async function handler(req, res) {
   }
 
   const method = String(req.method || "GET").toUpperCase();
-  if (method !== "GET" && method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
+  if (method !== "POST") {
+    res.setHeader("Allow", "POST");
     return json(res, 405, { message: "Method Not Allowed" });
   }
 

@@ -48,7 +48,7 @@ function readToken(req) {
 }
 
 function verifyToken(token) {
-  if (!token) return false;
+  if (!process.env.EDITOR_PASSWORD || !token) return false;
   const i = token.indexOf(".");
   if (i <= 0) return false;
   const exp = Number(token.slice(0, i));
@@ -177,3 +177,5 @@ module.exports = async function handler(req, res) {
   res.setHeader("Set-Cookie", COOKIE_NAME + "=" + token + cookieAttrs(req, MAX_AGE_SECONDS));
   return json(res, 200, { ok: true, login: process.env.EDITOR_NAME || "编辑" });
 };
+
+module.exports.isAuthed = (req) => verifyToken(readToken(req));

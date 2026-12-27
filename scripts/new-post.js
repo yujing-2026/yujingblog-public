@@ -30,6 +30,10 @@ if (!fileExtensionRegex.test(fileName)) {
 
 const targetDir = "./src/content/posts/";
 const fullPath = path.join(targetDir, fileName);
+if (path.isAbsolute(fileName) || !path.resolve(fullPath).startsWith(path.resolve(targetDir) + path.sep)) {
+	console.error(`Error: Invalid filename ${fileName}`);
+	process.exit(1);
+}
 
 if (fs.existsSync(fullPath)) {
 	console.error(`Error: File ${fullPath} already exists `);
@@ -43,7 +47,7 @@ if (!fs.existsSync(dirPath)) {
 }
 
 const content = `---
-title: ${args[0]}
+title: ${JSON.stringify(args[0])}
 published: ${getDate()}
 description: ''
 image: ''

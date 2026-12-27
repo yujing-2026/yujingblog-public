@@ -75,7 +75,13 @@ CONTENT_REPO_URL=${repoUrl.trim()}
 CONTENT_DIR=./content
 `;
 
-	fs.writeFileSync(envPath, envContent);
+	if (fs.existsSync(envPath)) {
+		const existing = fs.readFileSync(envPath, "utf8")
+			.replace(/^\s*(?:CONTENT_REPO_URL|CONTENT_DIR)\s*=.*$/gm, "");
+		fs.writeFileSync(envPath, `${existing}\nCONTENT_REPO_URL=${repoUrl.trim()}\nCONTENT_DIR=./content\n`);
+	} else {
+		fs.writeFileSync(envPath, envContent);
+	}
 	console.log("已创建 .env 文件");
 
 	// 同步内容

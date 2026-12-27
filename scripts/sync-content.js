@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -14,7 +14,10 @@ console.log("已加载 .env 配置文件\n");
 // 从环境变量读取配置
 const ENABLE_CONTENT_SYNC = process.env.ENABLE_CONTENT_SYNC !== "false"; // 默认启用
 const CONTENT_REPO_URL = process.env.CONTENT_REPO_URL || "";
-const CONTENT_DIR = process.env.CONTENT_DIR || path.join(rootDir, "content");
+const CONTENT_DIR = path.resolve(rootDir, process.env.CONTENT_DIR || "content");
+const isCI = process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true" ||
+	process.env.VERCEL === "1" || !!process.env.VERCEL_ENV;
+const requireSync = isCI || process.env.FORCE_CONTENT_SYNC === "true";
 
 // 内容仓库已于 2026-10-03 转为私有仓，匿名 clone/fetch 会 401。
 // 凭据优先级：CONTENT_REPO_TOKEN（专用）→ GH_TOKEN（与在线编辑器共用同一个 PAT）。
@@ -25,23 +28,18 @@ const CONTENT_REPO_TOKEN = (
 ""
 ).trim();
 
-/**
- * 为 git 命令注入 https 读取凭据。
- *
- * 用 `git -c http.https://github.com/.extraheader=AUTHORIZATION: basic <b64>`
- * 而不是把 token 拼进 remote URL：前者不会把 token 落盘到 content/.git/config，
- * 而后者会（本地开发时 content/ 是常驻目录，且该目录不在 .gitignore 的忽略范围内
- * 对 remote URL 生效）。
- *
- * 仅对 https 远程生效；SSH 形式的 URL 走 ssh key，不注入。
- */
-function gitAuthArgs() {
-	if (!CONTENT_REPO_TOKEN) return "";
-	if (!/^https:\/\//i.test(CONTENT_REPO_URL)) return "";
+function gitAuthEnv() {
+	if (!CONTENT_REPO_TOKEN || !/^https:\/\//i.test(CONTENT_REPO_URL)) return process.env;
 	const basic = Buffer.from(`x-access-token:${CONTENT_REPO_TOKEN}`).toString(
 		"base64",
 	);
-	return `-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic}" `;
+	const index = Number(process.env.GIT_CONFIG_COUNT || 0);
+	return {
+		...process.env,
+		GIT_CONFIG_COUNT: String(index + 1),
+		[`GIT_CONFIG_KEY_${index}`]: "http.https://github.com/.extraheader",
+		[`GIT_CONFIG_VALUE_${index}`]: `AUTHORIZATION: basic ${basic}`,
+	};
 }
 
 function privateRepoHint() {
@@ -77,24 +75,25 @@ if (!fs.existsSync(CONTENT_DIR)) {
 		console.log(
 			"提示：请设置 CONTENT_REPO_URL 环境变量，或手动创建内容目录",
 		);
-		process.exit(0);
+		process.exit(requireSync && !fs.existsSync(path.join(rootDir, "src/content/posts")) ? 1 : 0);
 	}
 
 	try {
 		console.log(
-			`正在克隆内容仓库：${CONTENT_REPO_URL}` +
+			`正在克隆内容仓库：${CONTENT_REPO_URL.replace(/(https?:\/\/)[^/]*@/i, "$1***@")}` +
 				(CONTENT_REPO_TOKEN ? "（已注入凭据）" : "（匿名）"),
 		);
-		execSync(
-			`git ${gitAuthArgs()}clone --depth 1 ${CONTENT_REPO_URL} ${CONTENT_DIR}`,
+		execFileSync(
+			"git", ["clone", "--depth", "1", "--", CONTENT_REPO_URL, CONTENT_DIR],
 			{
 				stdio: "inherit",
 				cwd: rootDir,
+				env: gitAuthEnv(),
 			},
 		);
 		console.log("内容仓库克隆成功");
 	} catch (error) {
-		console.error("克隆失败：", error.message);
+		console.error("克隆失败：", error.code || error.status);
 		console.error(privateRepoHint());
 		process.exit(1);
 	}
@@ -112,9 +111,10 @@ if (!fs.existsSync(CONTENT_DIR)) {
 			});
 
 			// 2. 更新远程引用（私有仓需注入凭据；token 不落盘到 .git/config）
-			execSync(`git ${gitAuthArgs()}fetch --all --prune`, {
+			execFileSync("git", ["fetch", "--all", "--prune"], {
 				stdio: "inherit",
 				cwd: CONTENT_DIR,
+				env: gitAuthEnv(),
 			});
 
 			// 3. 判断分支
@@ -132,6 +132,7 @@ if (!fs.existsSync(CONTENT_DIR)) {
 		console.log(`内容同步成功（分支：${branch}）`);
 		} catch (error) {
 			console.warn("内容更新失败：", error.message);
+			if (requireSync) process.exit(1);
 		}
 	}
 }
@@ -188,6 +189,10 @@ for (const mapping of contentMappings) {
 	resolved.push({ mapping, srcRel });
 
 	const destPath = path.join(rootDir, mapping.dest);
+	fs.mkdirSync(path.dirname(destPath), { recursive: true });
+	if (fs.lstatSync(destPath, { throwIfNoEntry: false })?.isSymbolicLink() && !fs.existsSync(destPath)) {
+		fs.unlinkSync(destPath);
+	}
 
 	// 合并模式：不备份、不软链，把内容仓的文件叠加到目标目录上。
 	// 目标若残留上一轮的软链（本地重复执行才会出现），先拆掉并还原备份，
@@ -235,7 +240,8 @@ for (const mapping of contentMappings) {
 
 // 诊断：一个都没映射上时，把内容仓库的实际顶层结构打印出来，
 // 便于一眼看出是目录改名了还是克隆失败，而不是得到一个"悄悄空掉"的博客。
-if (resolved.length === 0 && missed.length > 0) {
+if ((resolved.length === 0 && missed.length > 0) ||
+	(requireSync && missed.some((mapping) => mapping.dest === "src/content/posts"))) {
 	console.warn(
 		"\n⚠️ 没有任何内容目录被映射成功，站点将构建出一个空博客。内容仓库顶层实际内容：",
 	);
@@ -269,7 +275,6 @@ console.log("\n内容同步完成\n");
 // CI 环境下不同步回写站点仓库：同步进来的内容已被 .gitignore 忽略，
 // 且 CI runner 通常没有 git 身份，git commit 会直接失败并中断整个构建。
 // 本地开发仍保留 auto-commit 习惯（便于记录本次同步了哪个内容 commit）。
-const isCI = process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
 if (isCI) {
 	console.log("检测到 CI 环境，跳过站点仓库 auto-commit（内容已同步，无需回写）");
 } else {
@@ -299,7 +304,7 @@ if (isCI) {
 		// 3. 提交主仓库
 		execSync("git add .", { cwd: rootDir });
 
-		execSync(`git commit -m "chore(content): sync ${branch}@${hash}"`, {
+		execFileSync("git", ["commit", "-m", `chore(content): sync ${branch}@${hash}`], {
 			cwd: rootDir,
 		});
 

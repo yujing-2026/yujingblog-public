@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 
-const COOKIE_NAME = "yuj_ed";
+const { isAuthed } = require("./editor-auth");
 
 function signingKey() {
   const raw = process.env.EDITOR_SECRET || "";
@@ -10,11 +10,6 @@ function signingKey() {
 
 function sign(exp) {
   return crypto.createHmac("sha256", signingKey()).update(String(exp)).digest("base64url");
-}
-
-function makeToken(maxAgeSeconds) {
-  const exp = Date.now() + maxAgeSeconds * 1000;
-  return exp + "." + sign(exp);
 }
 
 function verifyToken(token) {
@@ -30,13 +25,17 @@ function verifyToken(token) {
   const b = Buffer.from(expect);
   if (a.length !== b.length) return { ok: false, reason: "length mismatch", aLen: a.length, bLen: b.length };
   const match = crypto.timingSafeEqual(a, b);
-  return { ok: match, reason: match ? "ok" : "sig mismatch", sigPreview: sig.slice(0, 10), expectPreview: expect.slice(0, 10) };
+  return { ok: match, reason: match ? "ok" : "sig mismatch" };
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
 
+  if (!isAuthed(req)) {
+    res.statusCode = 401;
+    return res.end(JSON.stringify({ ok: false }));
+  }
   const token = req.headers["x-debug-token"] || "";
   const result = verifyToken(token);
 
@@ -44,9 +43,7 @@ module.exports = async function handler(req, res) {
     hasSecret: !!process.env.EDITOR_SECRET,
     hasPassword: !!process.env.EDITOR_PASSWORD,
     tokenLength: token.length,
-    tokenPreview: token ? token.slice(0, 30) : "(none)",
     verification: result,
-    signingKeyPreview: signingKey().toString("hex").slice(0, 16)
   };
 
   res.end(JSON.stringify(out));

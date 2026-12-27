@@ -1,4 +1,4 @@
-// scripts/build-env-info.mjs — 构建时把关键依赖的实际解析版本写入 public/build-info.txt
+// scripts/build-env-info.mjs — 构建时把关键依赖的实际解析版本写入 .diagtmp/build-info.txt
 // 用于诊断线上构建环境的依赖组合（尤其是 micromark-util-character）
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -202,9 +202,9 @@ try {
 
 const out = lines.join("\n") + "\n";
 try {
-  mkdirSync("public", { recursive: true });
-  writeFileSync("public/build-info.txt", out, "utf8");
-  console.log("build-info.txt written:\n" + out);
+  mkdirSync(".diagtmp", { recursive: true });
+  writeFileSync(".diagtmp/build-info.txt", out, "utf8");
+  console.log("build-info.txt written");
 } catch (e) {
   console.log("build-info write FAILED: " + e.message);
 }

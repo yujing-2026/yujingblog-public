@@ -52,7 +52,7 @@ if (sync.status === 0) {
   console.error(
     "[prebuild] 若内容仓库已转为私有，请确认已配置 CONTENT_REPO_TOKEN 环境变量。\n",
   );
-  process.exit(sync.status === 0 ? 1 : sync.status);
+  process.exit(sync.status ?? 1);
 } else {
   // 用 console.log 而非 console.warn：prebuild 的输出常被 CI 折叠，
   // 走stdout 保证本地「同步失败但仍继续」这条信息一定可见。
