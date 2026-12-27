@@ -1,0 +1,66 @@
+:root.dark { color-scheme: dark; }
+:root:not(.dark) { color-scheme: light; }
+:is(.editor-draft, #editorToast, .mode-banner, .list-empty)[hidden] { display: none; }
+:is(.editor-dialog, .ed-diff)::backdrop { background: rgb(10 12 18 / 52%); backdrop-filter: blur(3px); }
+.editor-dialog {
+	width: min(410px, calc(100vw - 32px)); max-height: 85dvh; margin: auto; padding: 22px;
+	color: var(--ink); background: var(--bg-card); border: 1px solid var(--line);
+	border-radius: 16px; box-shadow: var(--shadow-pop); overflow-wrap: anywhere;
+}
+.editor-dialog h2 { margin: 0; color: inherit; font: 600 16px/1.65 system-ui, sans-serif; white-space: pre-wrap; }
+.editor-dialog input {
+	display: block; width: 100%; margin-top: 14px; padding: 10px 12px;
+	font: inherit; color: inherit; background: var(--bg-inset); border: 1px solid var(--line); border-radius: 8px;
+}
+.editor-choices { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.editor-choices button, .editor-draft button {
+	font: inherit; font-weight: 600; padding: 8px 15px; min-height: 38px; color: var(--ink-2);
+	border: 1px solid var(--line); border-radius: 8px; background: var(--bg-inset); cursor: pointer;
+}
+.editor-choices .primary { background: var(--accent-strong); border-color: transparent; color: var(--on-accent); }
+.editor-choices .danger { background: #ba383f; border-color: transparent; color: white; }
+.editor-choices button:hover { filter: brightness(1.08); }
+.editor-draft {
+	display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+	padding: 7px 10px 7px 14px; margin: 0 0 14px; font-size: 13px; line-height: 1.6;
+	border-radius: 9px; border-left: 3px solid var(--accent-strong); color: var(--ink-2);
+	background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg-card));
+}
+.editor-draft.warning { background: var(--warn-soft); border-color: var(--warn); }
+.editor-draft button { padding: 4px 8px; min-height: 32px; background: transparent; border-color: transparent; }
+.editor-draft button:hover { color: var(--bad); background: var(--bg-card); }
+#editorToast {
+	position: fixed; z-index: 100000; bottom: calc(26px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+	width: max-content; max-width: min(520px, calc(100vw - 28px)); padding: 12px 18px; pointer-events: none;
+	border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop);
+	background: var(--bg-card); color: var(--ink); line-height: 1.6; overflow-wrap: anywhere;
+}
+button, .ef-input, .inp { transition: background-color .15s, border-color .15s, box-shadow .15s, opacity .15s; }
+button:disabled, .btn:disabled, .ef-btn:disabled { opacity: .52; cursor: not-allowed; filter: none; }
+button[aria-busy="true"] { cursor: progress; }
+button[aria-busy="true"]::before { content: "… "; }
+:is(.btn, .ef-btn, .editor-choices button):enabled:active { transform: translateY(1px); }
+:is(button, .list-item, .editor-dialog input):focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+.ef-input, .ef-select, .ef-field, .ef-fields, .ef-date-row, .ef-object-list, .ef-ol-item, .ef-body-cols > * { min-width: 0; }
+.ef-input:focus, .tags:focus-within { border-color: var(--accent-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 18%, transparent); }
+.ef-image { display: flex; flex-flow: row wrap; align-items: center; gap: 8px; }
+.ef-image .ef-input { flex: 1 1 200px; }
+.ef-image-prev { flex-basis: 100%; }
+.ef-image-prev:empty { display: none; }
+.ef-image-prev img { max-width: min(240px, 100%); object-fit: contain; }
+.ef-ol-title { overflow-wrap: anywhere; }
+.ef-select-wrap { display: flex; gap: 8px; flex-wrap: wrap; }
+.ef-select-wrap .ef-select { flex: 1 1 140px; }
+.ef-btn { flex-shrink: 0; }
+@media (max-width: 640px) {
+	.editor-dialog { padding: 18px; }
+	.editor-choices button, .ef-btn, .btn { min-height: 40px; }
+	.editor-choices button { flex: 1 0 auto; }
+	.editor-draft { font-size: 12px; padding: 7px 9px; gap: 2px; }
+	.editor-draft button { min-height: 36px; }
+	.editor-dialog input, .ef-input, .ef-select, .inp, .tags input, .ef-body-cols .ef-body { font-size: 16px; }
+	body:has(#v-posts.on) #editorToast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
