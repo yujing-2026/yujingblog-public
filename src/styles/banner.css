@@ -983,3 +983,8 @@ html.is-page-transitioning .banner-page-overlay {
   filter: none !important;
   transition: none !important;
 }
+
+/* 移动端内页：侧栏卡只进汉堡抽屉，正文滚动区不显示（对齐 FlatPaper） */
+@media (width < 1024px) {
+  #main-grid #sidebar { display: none !important; }
+}
