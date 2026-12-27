@@ -1361,3 +1361,10 @@ textarea.ed-area.drop-hot::after { content: "松开即上传到图床，并在�
   .m-switch.seg, .list-tools { position: static; }
   .split[data-panes] .split-list { max-height: none; position: static; }
 }
+
+/* 仪表盘双卡对齐：等高、行高统一、头像占位可见 */
+.dash-2col { align-items: stretch; }
+.dash-2col .card { height: 100%; }
+#dashCmts .cmt-item, #dashCommits .row { align-items: center; min-height: 64px; }
+#dashCmts .cmt-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dashCmts .cmt-avatar { background: var(--bg-inset); border: 1px solid var(--line); }
