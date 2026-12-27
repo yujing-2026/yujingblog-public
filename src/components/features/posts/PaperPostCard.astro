@@ -18,7 +18,7 @@ import { render } from "astro:content";
 import { Icon } from "astro-icon/components";
 import { getPostHomeContent } from "@utils/post-card-content";
 
-import { getFileDirFromPath, getPostUrl, getTagUrl } from "@/utils/url-utils";
+import { getCategoryUrl, getFileDirFromPath, getPostUrl, getTagUrl } from "@/utils/url-utils";
 
 import Image from "../../atoms/Image/Image.astro";
 import type { PostCardProps } from "./types";
@@ -117,7 +117,7 @@ const dateLabel = published
 			{category && (
 				<span class="meta-cat">
 					<Icon name="lucide:folder" class="meta-icon" is:inline />
-					<a class="meta-cat-link" href={`/categories/${category}/`}>
+					<a class="meta-cat-link" href={getCategoryUrl(category)}>
 						{category}
 					</a>
 				</span>

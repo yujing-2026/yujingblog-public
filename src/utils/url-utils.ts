@@ -32,7 +32,7 @@ export function getPostUrlBySlug(slug: string): string {
 
 export function getPostUrlByAlias(alias: string): string {
 	// 移除开头的斜杠并确保固定链接在 /posts/ 路径下
-	const cleanAlias = alias.replace(/^\/+/, "");
+	const cleanAlias = alias.replace(/^\/+/, "").replace(/^posts\//, "");
 	return url(`/posts/${cleanAlias}/`);
 }
 
@@ -65,7 +65,7 @@ export function getPostUrl(post: any): string {
 }
 
 export function getTagUrl(tag: string): string {
-	if (!tag) {
+	if (!tag?.trim()) {
 		return url("/archive/");
 	}
 	return url(`/tag/${encodeURIComponent(tag.trim())}/`);

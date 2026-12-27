@@ -85,13 +85,13 @@ const {
 		var LS_WEATHER = "yuj_welcome_weather_v1";
 		var LS_QUOTE = "yuj_welcome_quote_v1";
 
-		function timeBucket(h) {
+		function timeBucket(h: number) {
 			if (h >= 5 && h < 11) return "morning";
 			if (h >= 11 && h < 18) return "noon";
 			return "night";
 		}
 
-		function greeting(h) {
+		function greeting(h: number) {
 			if (h >= 5 && h < 8) return "早上好";
 			if (h >= 8 && h < 11) return "上午好";
 			if (h >= 11 && h < 13) return "中午好";
@@ -101,14 +101,14 @@ const {
 		}
 
 		/* Open-Meteo weather_code → 晴 / 多云 / 雨（雪、雷暴、阵雨等一并归入雨天） */
-		function weatherKey(code) {
+		function weatherKey(code: number | null | undefined) {
 			if (code == null) return null;
 			if (code <= 2) return "sunny";
 			if (code === 3 || code === 45 || code === 48) return "cloudy";
 			return "rain";
 		}
 
-		function readCache(key) {
+		function readCache(key: string) {
 			try {
 				return JSON.parse(localStorage.getItem(key) || "null");
 			} catch (e) {
@@ -116,7 +116,7 @@ const {
 			}
 		}
 
-		function writeCache(key, val) {
+		function writeCache(key: string, val: unknown) {
 			try {
 				localStorage.setItem(key, JSON.stringify(val));
 			} catch (e) {
@@ -208,24 +208,24 @@ const {
 		}
 
 		function apply() {
-			var img = document.querySelector("[data-welcome-img]");
-			var label = document.querySelector("[data-welcome-label]");
-			var textEl = document.querySelector("[data-welcome-text]");
+			const img = document.querySelector<HTMLImageElement>("[data-welcome-img]");
+			const label = document.querySelector("[data-welcome-label]");
+			const textEl = document.querySelector("[data-welcome-text]");
 			if (!img || !label) return;
 
 			var h = new Date().getHours();
-			var bucket = timeBucket(h);
+			const bucket = timeBucket(h);
 
 			/* 先用缓存天气立即切图（避免闪错图），无缓存时按晴兜底 */
-			var cachedKey = weatherKey(readCache(LS_WEATHER)?.code) || "sunny";
-			img.src = IMG_BASE + "/" + IMAGES[bucket + "-" + cachedKey];
+			const cachedKey = weatherKey(readCache(LS_WEATHER)?.code) || "sunny";
+			img.src = IMG_BASE + "/" + IMAGES[`${bucket}-${cachedKey}`];
 
 			/* 问候语 + 实时天气（天气到位后再校正一次图片） */
 			getWeather().then(function (w) {
 				var wk = weatherKey(w ? w.code : null);
 				var temp = w && w.temp != null ? " " + w.temp + "°C" : "";
 				label.textContent = wk ? greeting(h) + " · " + WEATHER_TEXT[wk] + temp : greeting(h);
-				if (wk) img.src = IMG_BASE + "/" + IMAGES[bucket + "-" + wk];
+				if (wk) img.src = IMG_BASE + "/" + IMAGES[`${bucket}-${wk}`];
 			});
 
 			/* 每日一言 */

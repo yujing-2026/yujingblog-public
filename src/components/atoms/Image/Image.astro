@@ -78,6 +78,7 @@ if (isLocal) {
 
 const imageClass = "w-full h-full object-cover";
 const imageStyle = `object-position: ${position}`;
+const isSvg = img?.format === "svg";
 
 // 基于通配符配置检查是否需要添加 referrerpolicy（仅对非本地图片）
 const fullSrc = isPublic ? url(src) : src;
@@ -99,7 +100,7 @@ const responsiveProps = {
 	>
 	</div>
 	{
-		isLocal && img && usePicture && (
+		isLocal && img && !isSvg && usePicture && (
 			<Picture
 				src={img}
 				alt={alt || ""}
@@ -114,7 +115,7 @@ const responsiveProps = {
 		)
 	}
 	{
-		isLocal && img && !usePicture && (
+		isLocal && img && !isSvg && !usePicture && (
 			<AstroImage
 				src={img}
 				alt={alt || ""}
@@ -127,9 +128,9 @@ const responsiveProps = {
 		)
 	}
 	{
-		!isLocal && (
+		(!isLocal || isSvg) && (
 			<img
-				src={isPublic ? url(src) : src}
+				src={isSvg ? img.src : fullSrc}
 				alt={alt || ""}
 				class={imageClass}
 				style={imageStyle}

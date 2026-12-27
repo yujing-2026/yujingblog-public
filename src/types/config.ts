@@ -106,6 +106,8 @@ export interface SiteConfig {
 		};
 		/** 下拉纸签文案 */
 		ctaText?: string;
+		welcomeCtaText?: string;
+		welcomeCtaLink?: string;
 		/** 首屏个签下方的快捷链接行（文字链接，区别于右下角的社交书签图标条） */
 		links?: Array<{
 			/** 链接显示文字，如「个人主页」 */

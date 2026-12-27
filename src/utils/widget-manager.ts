@@ -18,7 +18,7 @@ export const WIDGET_COMPONENT_MAP = {
 	"music-player": "../components/widgets/music-player/MusicPlayer.svelte",
 	"music-sidebar":
 		"../components/widgets/music-sidebar/MusicSidebarWidget.astro",
-	pio: "../components/widget/Pio.astro",
+	pio: "../components/features/pio/Pio.astro",
 	"site-stats": "../components/widgets/site-stats/SiteStats.astro",
 	calendar: "../components/widgets/calendar/Calendar.astro",
 	hitokoto: "../components/widgets/hitokoto/Hitokoto.astro",
@@ -26,6 +26,7 @@ export const WIDGET_COMPONENT_MAP = {
 	"paper-profile": "../components/widgets/sidebar/PaperProfileCard.astro",
 	"paper-categories": "../components/widgets/sidebar/PaperCategoriesCard.astro",
 	"paper-tags": "../components/widgets/sidebar/PaperTagsCard.astro",
+	"paper-latest": "../components/widgets/sidebar/PaperLatestCard.astro",
 	custom: null,
 } as const;
 

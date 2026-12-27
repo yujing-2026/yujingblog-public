@@ -34,7 +34,7 @@ export const MODULE_META: Record<string, ModuleMeta> = {
 	site: { label: "全站" },
 	音乐: { label: "音乐", url: "/music/" },
 	音乐播放器: { label: "音乐", url: "/music/" },
-	"3D音乐": { label: "3D 音乐", url: "/music-3d/" },
+	"3D音乐": { label: "3D 音乐", url: "/music/" },
 	评论: { label: "评论" },
 	留言板: { label: "留言板", url: "/guestbook/" },
 	部署: { label: "部署" },
@@ -47,8 +47,8 @@ export const MODULE_META: Record<string, ModuleMeta> = {
 	首页: { label: "首页", url: "/" },
 	文章: { label: "文章" },
 	归档: { label: "归档", url: "/archive/" },
-	标签: { label: "标签", url: "/categories/" },
-	相册: { label: "相册", url: "/gallery/" },
+	标签: { label: "标签", url: "/tags/" },
+	相册: { label: "相册", url: "/albums/" },
 	关于: { label: "关于", url: "/about/" },
 	看板娘: { label: "看板娘" },
 	移动端: { label: "移动端" },
@@ -99,7 +99,7 @@ function extractSummary(description: string): string {
 
 function splitModules(moduleName: string): string[] {
 	return moduleName
-		.split(/[,，、/|\\s]+/)
+		.split(/[,，、/|\s]+/)
 		.map((m) => m.trim())
 		.filter(Boolean);
 }

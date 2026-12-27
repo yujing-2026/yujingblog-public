@@ -12,15 +12,13 @@ import "../styles/paper-archive.css";
 
 const posts = await getSortedPosts();
 
-const items = posts
-	.filter((entry) => entry.data.published !== false)
-	.map((entry) => ({
-		url: getPostUrl(entry),
-		title: entry.data.title,
-		date: entry.data.published
-			? new Date(entry.data.published).toISOString().slice(0, 10)
-			: "",
-	}));
+const items = posts.map((entry) => ({
+	url: getPostUrl(entry),
+	title: entry.data.title,
+	date: entry.data.published
+		? new Date(entry.data.published).toISOString().slice(0, 10)
+		: "",
+}));
 ---
 
 <MainGridLayout title={i18n(I18nKey.archive)} paperListRail>

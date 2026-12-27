@@ -64,7 +64,7 @@ interface Props {
 	 * 首屏个签下方的快捷链接行（文字链接，区别于右下角的社交书签图标条）。
 	 * 数据来自 siteConfig.paperHero.links（编辑器「首屏」tab 可编辑）。
 	 */
-	links?: Array<{ name: string; url: string }>;
+	links?: Array<{ name: string; url: string; confirm?: boolean }>;
 	/**
 	 * 打字机（对应原版 home_hero.typed）：个签逐字打出。
 	 * lines 留空时用 profileConfig.bio。

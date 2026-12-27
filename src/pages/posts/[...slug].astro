@@ -133,7 +133,7 @@ if (entry.data.image) {
 			const ogImage = await getImage({
 				src: img,
 				width: 1200,
-				format: "jpeg",
+				format: img.format === "svg" ? "svg" : "jpeg",
 				quality: 80,
 			});
 			ogCoverUrl = ogImage.src;

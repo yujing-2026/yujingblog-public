@@ -119,7 +119,7 @@ const archiveUrl = url("/archive/");
 
 		if (isArchive && activeCategory) {
 			const bannerTitle = document.querySelector(".banner-page-title-text");
-			if (bannerTitle) bannerTitle.textContent = decodeURIComponent(activeCategory);
+			if (bannerTitle) bannerTitle.textContent = activeCategory;
 		}
 	}
 

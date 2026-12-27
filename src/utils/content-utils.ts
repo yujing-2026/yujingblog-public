@@ -66,6 +66,7 @@ export async function getSortedPosts() {
 }
 export interface PostForList {
 	id: string;
+	filePath?: string;
 	data: CollectionEntry<"posts">["data"];
 	url?: string; // 预计算的文章 URL
 }
@@ -96,7 +97,9 @@ export async function getTagList(): Promise<Tag[]> {
 
 	const countMap: Record<string, number> = {};
 	allBlogPosts.forEach((post: { data: { tags: string[] } }) => {
-		post.data.tags.forEach((tag: string) => {
+		post.data.tags.forEach((rawTag: string) => {
+			const tag = rawTag.trim();
+			if (!tag) return;
 			if (!countMap[tag]) {
 				countMap[tag] = 0;
 			}
@@ -406,12 +409,12 @@ export async function getRelatedPosts(
 
 	for (const s of withTagMatch) {
 		if (result.length >= maxCount) break;
-		result.push({ id: s.post.id, data: s.post.data });
+		result.push({ id: s.post.id, filePath: s.post.filePath, data: s.post.data });
 	}
 
 	for (const s of withoutTagMatch) {
 		if (result.length >= maxCount) break;
-		result.push({ id: s.post.id, data: s.post.data });
+		result.push({ id: s.post.id, filePath: s.post.filePath, data: s.post.data });
 	}
 
 	return result;
