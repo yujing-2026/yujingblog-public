@@ -107,7 +107,13 @@
 		} finally { clearTimeout(timer); }
 	}
 	async function scan(comments, existing, proxy) {
-		var rows = comments.map(parse).filter(Boolean);
+		var seen = new Set();
+		var rows = comments.map(parse).filter(Boolean).filter(function (row) {
+			var key = siteKey(row.fields.siteurl) || row.text.slice(0, 80);
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
 		var partial = rows.filter(function (row) {
 			return !existing.has(siteKey(row.fields.siteurl)) && keys.some(function (key) { return !row.fields[key]; });
 		});

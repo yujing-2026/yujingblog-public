@@ -1470,7 +1470,8 @@ function bindFriendScan(view, getEntries, create) {
 			var info = el("span", "list-main");
 			info.append(el("strong", "list-t", (item.title || "名称待填") + " · " + (item.siteurl || "网址待填")), el("span", "list-s", row.text));
 			button.title = row.text;
-			button.append(info, el("span", "pill" + (button.disabled ? "" : " accent"), button.disabled ? "已添加" : "填入表单"));
+			var missing = [["title","名称"],["siteurl","网址"],["imgurl","头像"],["desc","描述"],["rss","RSS"]].filter(function (pair) { return !item[pair[0]]; }).map(function (pair) { return pair[1]; });
+			button.append(info, el("span", "pill" + (button.disabled ? "" : " accent"), button.disabled ? "已添加" : (missing.length ? "填入表单 · 缺" + missing.join("/") : "填入表单")));
 			button.onclick = async function () {
 				if (await create(item, row.text)) results.open = false;
 			};
