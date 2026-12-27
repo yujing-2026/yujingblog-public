@@ -39,12 +39,16 @@ const tabletStickyComponents = widgetManager.getComponentsByPosition(
 	stickyId="sidebar-sticky"
 	rootClass={`${className ?? ""} w-full sidebar-root`}
 	headings={headings}
-	showMobile={true}
+	showMobile={false}
 	showTablet={true}
 	showDesktop={true}
 />
 
 <style>
+	@media (width < 768px) {
+		/* 移动端侧栏卡只进汉堡抽屉，正文滚动区不显示（对齐 FlatPaper） */
+		#sidebar { display: none !important; }
+	}
 	@media (width < 1280px) {
 		#sidebar {
 			display: var(--sidebar-mobile-display, block);
