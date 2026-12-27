@@ -4,16 +4,17 @@
 <!-- 数据层：复用 /js/editor 既有引擎（EditorGit / EditorTsIO / EditorMd / EditorForm 等）  -->
 <!-- ⚠️ 不要把本页改回 src/pages/**.astro：站点 cssCodeSplit:false 会让所有 Astro 页面       -->
 <!--    链接 718KB 全站 CSS，把编辑器样式全部覆盖掉（2026-10-04 实测踩坑）。                 -->
-<html lang="zh-CN">
+<html lang="zh-CN" data-accent="green">
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<meta name="robots" content="noindex" />
 	<title>记忆终端 · YuJing 的博客管理台</title>
-	<link rel="stylesheet" href="/js/editor/console.css?v=4" />
+	<link rel="stylesheet" href="/js/editor/console.css?v=5" />
+	<link rel="stylesheet" href="/js/editor/workspace.css?v=1" />
 </head>
 <body>
-	<div class="app">
+	<div class="app" inert>
 		<aside class="side">
 			<div class="side-brand">
 				<div class="side-logo">
@@ -41,16 +42,16 @@
 
 		<div class="main">
 			<header class="topbar">
-				<button class="btn btn-icon hamburger" type="button" id="burger">
+				<button class="btn btn-icon hamburger" type="button" id="burger" aria-label="打开导航菜单" aria-controls="nav">
 					<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
 				</button>
 
 				<div class="crumb" id="crumb"><b>仪表盘</b></div>
 				<div class="topbar-sp"></div>
 
-				<div class="status" id="status" title="点击查看推送面板" style="display:none">
+				<button type="button" class="status" id="status" title="点击查看推送面板" style="display:none">
 					<span class="dot"></span><span id="statusText"></span>
-				</div>
+				</button>
 				<button class="btn btn-primary btn-sm" type="button" id="pushBtn" style="display:none">统一推送 (0)</button>
 
 				<div class="crumb" style="gap:6px">
@@ -102,7 +103,7 @@
 	</div>
 
 	<div class="stage-mask" id="stageMask"></div>
-	<aside class="stage-panel" id="stagePanel" aria-label="暂存区推送面板">
+	<aside class="stage-panel" id="stagePanel" aria-label="暂存区推送面板" inert>
 		<div class="sp-head"><b>暂存区 · 待推送</b><span class="card-sub" style="margin-left:auto">合并为一次 commitTree</span><button class="btn btn-sm" type="button" data-sp-close>关闭</button></div>
 		<div class="sp-list" id="spList"></div>
 		<div class="sp-foot"><button class="btn btn-primary" type="button" id="spPush">🚀 一键推送</button></div>
@@ -111,12 +112,13 @@
 	<!-- 引擎脚本（defer 并行下载、按顺序执行，不阻塞 HTML 解析） -->
 	<script defer src="/js/editor/github.js?v=5"></script>
 	<script defer src="/js/editor/ts-io.js?v=3"></script>
-	<script defer src="/js/editor/md.js?v=3"></script>
+	<script defer src="/js/editor/workspace.js?v=1"></script>
+	<script defer src="/js/editor/md.js?v=4"></script>
 	<script defer src="/js/editor/markdown-it.min.js?v=1"></script>
 	<script defer src="/js/editor/schema.js?v=5"></script>
-	<script defer src="/js/editor/form.js?v=3"></script>
-	<script defer src="/js/editor/upload.js?v=3"></script>
-	<script defer src="/js/editor/imgbed.js?v=3"></script>
-	<script defer src="/js/editor/console.js?v=12"></script>
+	<script defer src="/js/editor/form.js?v=4"></script>
+	<script defer src="/js/editor/upload.js?v=4"></script>
+	<script defer src="/js/editor/imgbed.js?v=4"></script>
+	<script defer src="/js/editor/console.js?v=13"></script>
 </body>
 </html>

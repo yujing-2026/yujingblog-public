@@ -21,32 +21,23 @@
 				var k = mm[1];
 				var raw = mm[2].trim();
 				if (raw === "") {
-					// 可能是空值或多行（折叠块）。文章里没有多行 frontmatter，直接置空
-					data[k] = "";
 					i++;
+					var values = [];
+					while (i < lines.length && /^\s*-\s+/.test(lines[i])) {
+						values.push(parseScalar(lines[i++].replace(/^\s*-\s+/, "")));
+					}
+					data[k] = values.length ? values : "";
 					continue;
 				}
 				if (raw === "true") { data[k] = true; i++; continue; }
 				if (raw === "false") { data[k] = false; i++; continue; }
 				if (raw === "null" || raw === "~") { data[k] = null; i++; continue; }
-				if (/^".*"$/.test(raw)) { data[k] = raw.slice(1, -1).replace(/\\"/g, '"'); i++; continue; }
+				if (/^".*"$/.test(raw)) { data[k] = parseScalar(raw); i++; continue; }
 				if (/^'.*'$/.test(raw)) { data[k] = raw.slice(1, -1).replace(/\\'/g, "'"); i++; continue; }
 				if (raw.indexOf("[") === 0) {
 					// 行内数组 ["a", "b"]
 					data[k] = parseInlineArray(raw);
 					i++;
-					continue;
-				}
-				if (/^- /.test(raw)) {
-					// 块状列表
-					var arr = [];
-					while (i < lines.length) {
-						var lm = /^-\s*(.*)$/.exec(lines[i]);
-						if (!lm) break;
-						arr.push(parseScalar(lm[1]));
-						i++;
-					}
-					data[k] = arr;
 					continue;
 				}
 				if (/^\d+$/.test(raw)) { data[k] = parseInt(raw, 10); i++; continue; }
@@ -62,12 +53,16 @@
 		s = s.trim();
 		if (s === "true") return true;
 		if (s === "false") return false;
-		if (/^".*"$/.test(s)) return s.slice(1, -1);
+		if (/^".*"$/.test(s)) {
+			try { return JSON.parse(s); } catch (error) { return s.slice(1, -1); }
+		}
+		if (/^'.*'$/.test(s)) return s.slice(1, -1).replace(/''/g, "'");
 		if (/^\d+$/.test(s)) return parseInt(s, 10);
 		return s;
 	}
 
 	function parseInlineArray(raw) {
+		try { return JSON.parse(raw); } catch (error) {}
 		// 兼容 ["a", "b"] / [a, b]
 		var inner = raw.slice(1, raw.lastIndexOf("]") === -1 ? raw.length : raw.lastIndexOf("]"));
 		var items = inner.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s !== ""; });
@@ -92,7 +87,7 @@
 		}
 		if (typeof v === "string") {
 			// 含特殊字符加引号
-			if (/[:#\[\]{}\n]|^\s|\s$|^["'-]/.test(v)) return JSON.stringify(v);
+			if (/[:#\[\]{}\n\r]|^\s|\s$|^["'-]|^(?:true|false|null|~|\d+(?:\.\d+)?)$/i.test(v)) return JSON.stringify(v);
 			return v;
 		}
 		return String(v);
@@ -108,7 +103,7 @@
 		lines.push("---");
 		var out = lines.join("\n") + "\n";
 		if (body && body.length) {
-			out += (body.charAt(0) === "\n" ? "" : "\n") + body.replace(/^\n+/, "") + "\n";
+			out += (body.charAt(0) === "\n" ? "" : "\n") + body + (body.endsWith("\n") ? "" : "\n");
 		}
 		return out;
 	}

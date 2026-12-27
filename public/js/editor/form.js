@@ -5,6 +5,9 @@
  */
 (function () {
 	"use strict";
+	var UX = window.EditorUX;
+	var fieldNumber = 0;
+	var imageInputs = new WeakMap();
 
 	function el(tag, cls, text) {
 		var e = document.createElement(tag);
@@ -22,6 +25,12 @@
 		var wrap = el("div", "ef-field");
 		var label = el("label", "ef-label");
 		label.textContent = field.label + (field.required ? " *" : "");
+		var input = control.matches("input,textarea,select") ? control : control.querySelector("input,textarea,select");
+		if (input && !input.id) {
+			input.id = "editor-field-" + (++fieldNumber);
+			label.htmlFor = input.id;
+			if (UX.sensitive.test(field.key)) input.dataset.private = "";
+		}
 		wrap.appendChild(label);
 		wrap.appendChild(control);
 		if (field.placeholder) {
@@ -39,7 +48,7 @@
 		input.placeholder = field.placeholder || "逗号分隔";
 		var arr = target[field.key];
 		if (Array.isArray(arr)) input.value = arr.join(", ");
-		input.addEventListener("change", function () {
+		input.addEventListener("input", function () {
 			var v = input.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
 			target[field.key] = v;
 		});
@@ -63,8 +72,8 @@
 			var a = parseFloat(lng.value), b = parseFloat(lat.value);
 			if (!isNaN(a) && !isNaN(b)) target[field.key] = [a, b];
 		}
-		lng.addEventListener("change", upd);
-		lat.addEventListener("change", upd);
+		lng.addEventListener("input", upd);
+		lat.addEventListener("input", upd);
 		wrap.appendChild(lng);
 		wrap.appendChild(lat);
 		return wrap;
@@ -89,9 +98,11 @@
 			var head = el("div", "ef-ol-head");
 			var title = el("span", "ef-ol-title", item[field.itemLabel || "name"] || ("条目 " + (idx + 1)));
 			var del = el("button", "ef-btn ef-btn-danger ef-btn-sm", "删除");
-			del.addEventListener("click", function () {
+			del.addEventListener("click", async function () {
+				if (!await UX.confirm("删除「" + title.textContent + "」？保存后生效。")) return;
 				list.splice(idx, 1);
 				refresh();
+				UX.changed(wrap);
 				if (onChange) onChange();
 			});
 			head.appendChild(title);
@@ -118,6 +129,7 @@
 				});
 				list.push(item);
 				refresh();
+				UX.changed(wrap);
 				if (onChange) onChange();
 			});
 			wrap.appendChild(add);
@@ -139,25 +151,21 @@
 			opt.textContent = txt;
 			sel.appendChild(opt);
 		});
-		sel.value = target[field.key] !== undefined && target[field.key] !== null ? String(target[field.key]) : "";
+		var current = String(target[field.key] ?? "");
+		if (!Array.from(sel.options).some(function (option) { return option.value === current; })) sel.add(new Option(current || "（无）", current));
+		sel.value = current;
 		sel.addEventListener("change", function () {
 			target[field.key] = sel.value;
-			if (field.creatable) addBtn.style.display = sel.value === "__new__" ? "inline-block" : "none";
 		});
 		wrap.appendChild(sel);
 		if (field.creatable) {
 			var addBtn = el("button", "ef-btn ef-btn-sm", "+ 新建分类");
-			addBtn.style.display = "none";
-			addBtn.addEventListener("click", function () {
-				var name = prompt("新分类名称：");
+			addBtn.addEventListener("click", async function () {
+				var name = await UX.ask("新分类名称");
 				if (!name) return;
-				if (field.options.indexOf(name) === -1) field.options.push(name);
-				var opt = document.createElement("option");
-				opt.value = name;
-				opt.textContent = name;
-				sel.appendChild(opt);
+				if (!Array.from(sel.options).some(function (option) { return option.value === name; })) sel.add(new Option(name, name));
 				sel.value = name;
-				target[field.key] = name;
+				sel.dispatchEvent(new Event("change", { bubbles: true }));
 			});
 			wrap.appendChild(addBtn);
 		}
@@ -189,7 +197,7 @@
 				ta.className = "ef-input ef-textarea";
 				ta.rows = field.rows || 4;
 				ta.value = target[field.key] || "";
-				ta.addEventListener("change", function () { target[field.key] = ta.value; if (onChange) onChange(); });
+				ta.addEventListener("input", function () { target[field.key] = ta.value; if (onChange) onChange(); });
 				ctl = ta;
 				break;
 			}
@@ -199,8 +207,8 @@
 				num.className = "ef-input";
 				num.step = field.step || "1";
 				num.value = target[field.key] !== undefined && target[field.key] !== null ? target[field.key] : "";
-				num.addEventListener("change", function () {
-					target[field.key] = num.value === "" ? undefined : (field.step === 0.1 ? parseFloat(num.value) : parseInt(num.value, 10));
+				num.addEventListener("input", function () {
+					target[field.key] = num.value === "" ? null : Number(num.value);
 					if (onChange) onChange();
 				});
 				ctl = num;
@@ -225,7 +233,7 @@
 				dt.className = "ef-input";
 				var raw = target[field.key];
 				if (raw) dt.value = String(raw).slice(0, 10);
-				dt.addEventListener("change", function () { target[field.key] = dt.value; if (onChange) onChange(); });
+				dt.addEventListener("input", function () { target[field.key] = dt.value; if (onChange) onChange(); });
 				var dtRow = el("div", "ef-date-row");
 				dtRow.appendChild(dt);
 				var dtBtn = el("button", "ef-btn ef-btn-sm", "现在");
@@ -236,8 +244,7 @@
 						String(now.getMonth() + 1).padStart(2, "0") + "-" +
 						String(now.getDate()).padStart(2, "0");
 					dt.value = v;
-					target[field.key] = v;
-					if (onChange) onChange();
+					dt.dispatchEvent(new Event("input", { bubbles: true }));
 				});
 				dtRow.appendChild(dtBtn);
 				ctl = dtRow;
@@ -249,7 +256,7 @@
 				dtt.className = "ef-input";
 				dtt.value = target[field.key] || "";
 				dtt.placeholder = field.placeholder || "2026-07-26T20:58:00+08:00";
-				dtt.addEventListener("change", function () { target[field.key] = dtt.value; if (onChange) onChange(); });
+				dtt.addEventListener("input", function () { target[field.key] = dtt.value; if (onChange) onChange(); });
 				var dttRow = el("div", "ef-date-row");
 				dttRow.appendChild(dtt);
 				var dttBtn = el("button", "ef-btn ef-btn-sm", "现在");
@@ -262,8 +269,7 @@
 						(now.getTimezoneOffset() <= 0 ? "+" : "-") +
 						p(Math.floor(Math.abs(now.getTimezoneOffset()) / 60)) + ":" + p(Math.abs(now.getTimezoneOffset()) % 60);
 					dtt.value = v;
-					target[field.key] = v;
-					if (onChange) onChange();
+					dtt.dispatchEvent(new Event("input", { bubbles: true }));
 				});
 				dttRow.appendChild(dttBtn);
 				ctl = dttRow;
@@ -282,12 +288,13 @@
 					var tBtn = el("button", "ef-btn ef-btn-sm ef-btn-accent", "上传到图床");
 					tBtn.title = "选图 → 上传图床 → 自动追加到该列表";
 					tBtn.addEventListener("click", function () {
-						if (!window.EditorImgBed) { alert("图床模块未加载"); return; }
+						if (!window.EditorImgBed) { UX.toast("图床模块未加载"); return; }
 						window.EditorImgBed.pickAndUpload(function (url) {
 							var arr = Array.isArray(target[field.key]) ? target[field.key].slice() : [];
 							arr.push(url);
 							target[field.key] = arr;
 							tagsInp.value = arr.join(", ");
+							UX.changed(tagsInp);
 							if (onChange) onChange();
 						});
 					});
@@ -303,34 +310,27 @@
 				inp.className = "ef-input";
 				inp.value = target[field.key] || "";
 				inp.placeholder = field.placeholder || "https:// 外链";
-				inp.addEventListener("change", function () { target[field.key] = inp.value; if (onChange) onChange(); });
+				inp.addEventListener("input", function () { target[field.key] = inp.value; if (onChange) onChange(); });
 				var upBtn = el("button", "ef-btn ef-btn-sm", "上传到仓库");
 				upBtn.title = "压缩后上传到内容仓库 images/uploads";
 				upBtn.addEventListener("click", function () {
 					if (window.EditorUpload) window.EditorUpload.pickAndUpload(function (url) {
 						inp.value = url;
-						target[field.key] = url;
-						if (onChange) onChange();
+						inp.dispatchEvent(new Event("input", { bubbles: true }));
 					});
 				});
 				// 新增：上传到你自己的图床（CF-ImgBed / Sanyue ImgHub）
 				var imgbedBtn = el("button", "ef-btn ef-btn-sm ef-btn-accent", "上传到图床");
 				imgbedBtn.title = "直接上传到你的图床（推荐）";
 				imgbedBtn.addEventListener("click", function () {
-					if (!window.EditorImgBed) { alert("图床模块未加载"); return; }
+					if (!window.EditorImgBed) { UX.toast("图床模块未加载"); return; }
 					window.EditorImgBed.pickAndUpload(function (url) {
 						inp.value = url;
-						target[field.key] = url;
-						if (onChange) onChange();
+						inp.dispatchEvent(new Event("input", { bubbles: true }));
 					});
 				});
-				// 来自 siteurl 自动/手动生成图标后，同步刷新本输入框
-				document.addEventListener("favicon-synced", function (e) {
-					if (e.targetField === field.key) {
-						inp.value = e.value;
-						target[field.key] = e.value;
-					}
-				});
+				if (!imageInputs.has(target)) imageInputs.set(target, new Map());
+				imageInputs.get(target).set(field.key, inp);
 				imgWrap.appendChild(inp);
 				imgWrap.appendChild(upBtn);
 				imgWrap.appendChild(imgbedBtn);
@@ -371,37 +371,27 @@
 			}
 			default: {
 				var inp2 = document.createElement("input");
-				inp2.type = "text";
+				inp2.type = field.key === "password" ? "password" : "text";
 				inp2.className = "ef-input";
 				inp2.value = target[field.key] || "";
-				inp2.addEventListener("change", function () { target[field.key] = inp2.value; if (onChange) onChange(); });
+				inp2.addEventListener("input", function () { target[field.key] = inp2.value; if (onChange) onChange(); });
 				var ctlWrap = inp2;
 				if (field.autoIconTarget) {
 					var iconBtn = el("button", "ef-btn ef-btn-sm", "生成图标");
 					iconBtn.type = "button";
-					iconBtn.addEventListener("click", function () {
+					function updateIcon(manual) {
 						var domain = guessFaviconDomain(inp2.value);
-						if (!domain) { alert("请先填写有效的网站网址"); return; }
-						target[field.autoIconTarget] = "https://a.favicon.im/" + domain;
-						if (onChange) onChange();
-						// 同步刷新目标 image 输入框显示
-						var evt = new Event("favicon-synced");
-						evt.targetField = field.autoIconTarget;
-						evt.value = target[field.autoIconTarget];
-						document.dispatchEvent(evt);
-					});
+						if (!domain) { if (manual) UX.toast("请先填写有效的网站网址"); return; }
+						var image = imageInputs.get(target)?.get(field.autoIconTarget);
+						if (!image) return;
+						image.value = "https://a.favicon.im/" + domain;
+						image.dispatchEvent(new Event("input", { bubbles: true }));
+					}
+					iconBtn.addEventListener("click", function () { updateIcon(true); });
 					// 输入网址后，若目标图标字段为空则自动补全
 					inp2.addEventListener("blur", function () {
 						if (field.autoFillIcon && !target[field.autoIconTarget]) {
-							var domain = guessFaviconDomain(inp2.value);
-							if (domain) {
-								target[field.autoIconTarget] = "https://a.favicon.im/" + domain;
-								if (onChange) onChange();
-								var evt2 = new Event("favicon-synced");
-								evt2.targetField = field.autoIconTarget;
-								evt2.value = target[field.autoIconTarget];
-								document.dispatchEvent(evt2);
-							}
+							updateIcon(false);
 						}
 					});
 					var iconRow = el("div", "ef-date-row");

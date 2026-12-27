@@ -41,7 +41,7 @@
 			}).then(function (result) {
 				if (!result.ok || !result.url) throw new Error(result.error || "图床未返回图片 URL（响应：" + JSON.stringify(result).slice(0, 200) + "）");
 				if (cb) cb(result.url);
-			}).catch(function (error) { alert("图床上传失败：" + error.message); });
+			}).catch(function (error) { window.EditorUX.toast("图床上传失败：" + error.message); });
 		};
 		input.click();
 	}

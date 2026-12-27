@@ -120,7 +120,7 @@
 		injectStyles();
 		lock();
 		checkAuth().then(function (ok) {
-			if (ok) { unlock(); return; }
+			if (ok) { unlock(); document.dispatchEvent(new Event("editor-ready")); return; }
 			showGate();
 		});
 	}

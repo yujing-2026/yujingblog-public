@@ -71,7 +71,7 @@
 			}).then(function (path) {
 				if (cb) cb("/" + path);
 			}).catch(function (e) {
-				alert("上传失败：" + e.message);
+				window.EditorUX.toast("上传失败：" + e.message);
 			});
 		};
 		input.click();
@@ -89,7 +89,7 @@
 				var base64 = dataUrlToBase64(dataUrl);
 				return window.EditorGit.putBinary(CONTENT.owner, CONTENT.repo, targetPath, base64, "chore: upload via online editor", CONTENT.branch).then(function () { return base64; });
 			}).then(function (b64) { if (cb) cb(b64); })
-				.catch(function (e) { alert("上传失败：" + e.message); });
+				.catch(function (e) { window.EditorUX.toast("上传失败：" + e.message); });
 		};
 		input.click();
 	}
