@@ -3430,7 +3430,7 @@ function saveCurrent() {
 }
 function editorShortcut(event) {
 	if (event.defaultPrevented || event.isComposing || $("dialog[open], .lbx.on") || $("#login").style.display !== "none") return;
-	var key = event.key.toLowerCase(), command = event.ctrlKey || event.metaKey;
+	var key = String(event.key || "").toLowerCase(), command = event.ctrlKey || event.metaKey;
 	var view = $(".view.on");
 	if (key === "escape" && $("#stagePanel.on")) { openStage(false); return; }
 	if (key === "escape" && document.documentElement.hasAttribute("data-drawer")) { document.documentElement.removeAttribute("data-drawer"); return; }
