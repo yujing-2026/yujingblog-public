@@ -928,6 +928,7 @@ window.EditorAuthGate = {
 			h += '<label class="f-label">' + esc(fd.label) + req + '</label><div class="tags" data-fk="' + fd.key + '">';
 			(Array.isArray(val) ? val : []).forEach(function (t) { h += '<span class="tag">' + esc(t) + ' <b>×</b></span>'; });
 			h += '<input placeholder="' + esc(fd.placeholder || "输入后回车") + '"></div>';
+			if (fd.key === "images") h += '<button class="btn btn-sm btn-primary" type="button" data-imgsup="' + fd.key + '" style="margin-top:6px">🖼 快捷上传图片到图床</button>';
 		} else if (fd.type === "image") {
 			h += '<label class="f-label">' + esc(fd.label) + req + '</label><div class="inp-inline">' +
 				'<input class="inp" data-fk="' + fd.key + '" value="' + esc(val || "") + '">' +
@@ -1018,6 +1019,36 @@ window.EditorAuthGate = {
 			var k = b.getAttribute("data-imgup");
 			var inp = root.querySelector('[data-fk="' + k + '"]');
 			bindImgUpload(b, inp);
+		});
+		$$("[data-imgsup]", root).forEach(function (b) {
+			if (b.dataset.bound) return;
+			b.dataset.bound = "1";
+			var k = b.getAttribute("data-imgsup");
+			b.addEventListener("click", function () {
+				var fi = document.createElement("input");
+				fi.type = "file"; fi.accept = "image/*"; fi.multiple = true;
+				fi.onchange = function () {
+					var files = Array.prototype.slice.call(fi.files || []);
+					if (!files.length) return;
+					var box = root.querySelector('.tags[data-fk="' + k + '"]');
+					var inp = box ? box.querySelector("input") : null;
+					toast("正在上传 " + files.length + " 张到图床…");
+					var done = 0, ok = 0;
+					files.forEach(function (f) {
+						uploadToImgbed(f).then(function (r) { return r.json(); }).then(function (j) {
+							if (j && j.url && box) {
+								var t = el("span", "tag"); t.innerHTML = esc(j.url) + ' <b>×</b>'; t.setAttribute("data-img", "1");
+								box.insertBefore(t, inp); ok++;
+								data[k] = $$(".tag", box).map(function (tag) { return tag.textContent.replace(/×$/, "").trim(); });
+								UX.changed(box); if (onChange) onChange(k, data[k]);
+							}
+						}).catch(function () {}).finally(function () {
+							if (++done === files.length) toast(ok ? ("已上传 " + ok + " 张，记得保存") : "上传失败，检查图床");
+						});
+					});
+				};
+				fi.click();
+			});
 		});
 	}
 
